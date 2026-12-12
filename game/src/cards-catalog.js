@@ -2,8 +2,8 @@
 // glaze cards coat clay so the next fire card SETS the glaze for bonus
 // damage and Shell. Rarity frames: common cream, uncommon cobalt, rare gold.
 export const CARDS = {
-  strike:      { name: 'Kiln Strike',   cost: 1, kind: 'fire',  rarity: 'common',   art: 'flame',  dmg: 6,  kiln: 1, text: 'Deal 6. Stoke Kiln +1.' },
-  guard:       { name: 'Clay Guard',    cost: 1, kind: 'shell', rarity: 'common',   art: 'shield', shell: 5, text: 'Gain 5 Shell.' },
+  strike:      { name: 'Kiln Strike',   cost: 1, kind: 'fire',  rarity: 'common',   art: 'flame',  dmg: 7,  kiln: 1, text: 'Deal 7. Stoke Kiln +1.' },
+  guard:       { name: 'Clay Guard',    cost: 1, kind: 'shell', rarity: 'common',   art: 'shield', shell: 6, text: 'Gain 6 Shell.' },
   glazeWash:   { name: 'Glaze Wash',    cost: 1, kind: 'glaze', rarity: 'common',   art: 'drop',   glaze: 2, draw: 1, text: 'Apply 2 Glaze. Draw 1.' },
   bellowsPuff: { name: 'Bellows Puff',  cost: 0, kind: 'skill', rarity: 'common',   art: 'wind',   draw: 1, kiln: 2, text: 'Draw 1. Stoke Kiln +2.' },
   emberJab:    { name: 'Ember Jab',     cost: 0, kind: 'fire',  rarity: 'common',   art: 'flame',  dmg: 3, kiln: 2, text: 'Deal 3. Stoke Kiln +2.' },
@@ -32,19 +32,51 @@ export const CARDS = {
 };
 export const STARTER_DECK = ['strike','strike','strike','strike','guard','guard','guard','guard','glazeWash','bellowsPuff'];
 export const REWARD_POOL = Object.keys(CARDS).filter((id) => !STARTER_DECK.includes(id));
-// A card instance is {id, up}; upgraded numbers grow here, one place only.
+// A card instance is {id, up}: up 0 = plain, 1 = tempered (+), 2 =
+// MASTERWORK (++) — the rest-forge's second firing. Numbers grow here,
+// one place only, and the printed text is rebuilt from the grown numbers
+// so a card can never promise less than it does.
 export function cardDef(inst) {
   const base = CARDS[inst.id];
-  if (!inst.up) return { ...base, id: inst.id, up: false };
-  const d = { ...base, id: inst.id, up: true, name: base.name + '+' };
-  if (d.dmg) d.dmg += 3;
-  if (d.dmgPerX) d.dmgPerX += 2;
-  if (d.shell) d.shell += 3;
-  if (d.glaze) d.glaze += 1;
-  if (d.heal) d.heal += 3;
-  if (d.temper) d.temper += 1;
-  d.text = base.text.replace(/\d+/, (m) => String(Number(m) + (base.dmg || base.shell || base.glaze ? 3 : 1)));
+  const up = Math.min(2, Number(inst.up) || 0);
+  if (!up) return { ...base, id: inst.id, up: 0 };
+  const d = { ...base, id: inst.id, up, name: base.name + '+'.repeat(up) };
+  if (d.dmg) d.dmg += 3 * up + (up === 2 ? 2 : 0);
+  if (d.dmgPerX) d.dmgPerX += 2 * up;
+  if (d.shell) d.shell += 3 * up + (up === 2 ? 2 : 0);
+  if (d.glaze) d.glaze += up;
+  if (d.heal) d.heal += 3 * up;
+  if (d.temper) d.temper += up;
+  if (up === 2 && d.draw === undefined && (base.kind === 'fire' || base.kind === 'glaze')) d.draw = 1;
+  const main = d.dmg || d.shell || d.glaze || d.heal || d.temper || d.dmgPerX;
+  let seen = 0;
+  d.text = base.text.replace(/\d+/g, (m) => {
+    seen++;
+    if (seen === 1) return String(main);
+    if (seen === 2 && base.dmg && base.glaze) return String(d.glaze);
+    return m;
+  });
+  if (up === 2 && d.draw && !/Draw/.test(d.text)) d.text += ' Draw 1.';
+  if (up === 2) d.text = 'MASTERWORK. ' + d.text;
   return d;
+}
+// Charm pairs that wake up together. Each synergy is a real rule the
+// engine checks (see combat-engine), and the reward/map screens name
+// them so the player can draft toward a pair on purpose.
+export const SYNERGIES = [
+  { pair: ['glazeSpoon', 'warmBricks'], name: 'Kiln Breakfast',
+    text: 'Glaze Set also draws 1 card.' },
+  { pair: ['shardMagnet', 'kilnKey'], name: "Merchant's Cousin",
+    text: 'Shop prices -25%.' },
+  { pair: ['thickApron', 'spareBellows'], name: 'Padded Bellows',
+    text: 'Start each combat with +5 Shell.' },
+];
+export function activeSynergies(run) {
+  return SYNERGIES.filter((s) => s.pair.every((id) => run.charms.includes(id)));
+}
+export function synergyWith(run, charmId) {
+  return SYNERGIES.find((s) => s.pair.includes(charmId)
+    && s.pair.some((id) => id !== charmId && run.charms.includes(id))) || null;
 }
 export const CHARMS = {
   thickApron:  { name: 'Thick Apron',   text: '+10 Max HP, heal 10.' },

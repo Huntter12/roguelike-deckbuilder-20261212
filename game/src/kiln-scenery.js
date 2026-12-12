@@ -4,18 +4,52 @@
 import { roundRect } from './card-hand.js';
 
 export function drawBackdrop(ctx, W, H, t, warm = 0) {
+  // Layered kiln-city at firing hour: warm sky glow, rooftop silhouettes,
+  // brick arches with lit kiln mouths, lantern strings and pennant
+  // banners overhead, a clay floor that reflects the firelight.
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#2b1a20'); sky.addColorStop(0.55, '#4a2620'); sky.addColorStop(1, '#6b3524');
+  sky.addColorStop(0, '#40222e'); sky.addColorStop(0.45, '#6b3524');
+  sky.addColorStop(0.75, '#8a4a2d'); sky.addColorStop(1, '#5a3220');
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-  // Brick courses
-  ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 1;
+  // Great kiln glow low on the horizon, behind everything
+  const glow = ctx.createRadialGradient(W * 0.62, H * 0.72, 40, W * 0.62, H * 0.72, W * 0.55);
+  glow.addColorStop(0, 'rgba(255,190,90,.50)');
+  glow.addColorStop(0.5, 'rgba(240,120,50,.22)');
+  glow.addColorStop(1, 'rgba(240,120,50,0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  // Distant rooftops + chimneys with lit windows
+  ctx.fillStyle = 'rgba(43,26,28,.85)';
+  const roofs = [[0, 150, 190], [170, 118, 230], [385, 158, 200], [570, 108, 250], [805, 146, 210], [1000, 116, 280]];
+  for (const [rx, ry, rw] of roofs) {
+    ctx.beginPath();
+    ctx.moveTo(rx, H * 0.72); ctx.lineTo(rx, ry + 34);
+    ctx.lineTo(rx + rw * 0.5, ry); ctx.lineTo(rx + rw, ry + 34);
+    ctx.lineTo(rx + rw, H * 0.72); ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,205,110,.9)';
+  for (let i = 0; i < 26; i++) {
+    const wx = (i * 173 + 41) % W, wy = 150 + ((i * 97) % 150);
+    if (Math.sin(i * 12.9898) > -0.2) ctx.fillRect(wx, wy, 7, 10);
+  }
+  for (const cx of [180, 620, 1080]) {
+    ctx.fillStyle = '#33201a';
+    ctx.fillRect(cx - 16, 0, 32, 74);
+    ctx.fillRect(cx - 22, 0, 44, 12);
+    for (let p = 0; p < 3; p++) {
+      const py = -((t / 40 + p * 33 + cx) % 90);
+      ctx.fillStyle = `rgba(230,215,200,${0.16 - p * 0.04})`;
+      ctx.beginPath(); ctx.arc(cx + Math.sin(t / 900 + p) * 8, 70 + py, 13 + p * 7, 0, 7); ctx.fill();
+    }
+  }
+  // Brick courses over the nearer wall
+  ctx.strokeStyle = 'rgba(0,0,0,.16)'; ctx.lineWidth = 1;
   for (let y = 18; y < H * 0.72; y += 22) {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
     for (let x = (y % 44 === 18 ? 30 : 70); x < W; x += 84) {
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 22); ctx.stroke();
     }
   }
-  // Arched kiln mouths, glowing
+  // Arched kiln mouths, glowing, with clay pots silhouetted inside
   for (let i = 0; i < 5; i++) {
     const ax = 90 + i * 265, aw = 150, ah = 215, ay = H * 0.72 - ah;
     ctx.fillStyle = '#3a2119';
@@ -25,50 +59,107 @@ export function drawBackdrop(ctx, W, H, t, warm = 0) {
     ctx.lineTo(ax + aw / 2, ay + ah); ctx.closePath(); ctx.fill();
     const flicker = 0.75 + 0.25 * Math.sin(t / 300 + i * 1.7);
     const g = ctx.createRadialGradient(ax, ay + ah * 0.85, 8, ax, ay + ah * 0.8, aw * 0.62);
-    g.addColorStop(0, `rgba(255,214,120,${0.95 * flicker})`);
-    g.addColorStop(0.45, `rgba(240,110,40,${0.8 * flicker})`);
+    g.addColorStop(0, `rgba(255,224,140,${0.98 * flicker})`);
+    g.addColorStop(0.45, `rgba(245,125,45,${0.85 * flicker})`);
     g.addColorStop(1, 'rgba(120,40,20,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.moveTo(ax - aw * 0.36, ay + ah); ctx.lineTo(ax - aw * 0.36, ay + ah * 0.45);
     ctx.quadraticCurveTo(ax, ay + ah * 0.02, ax + aw * 0.36, ay + ah * 0.45);
     ctx.lineTo(ax + aw * 0.36, ay + ah); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 5;
+    // Pots firing inside the mouth
+    ctx.fillStyle = 'rgba(58,30,20,.88)';
+    for (const [dx, pw, ph] of [[-26, 17, 30], [2, 21, 40], [28, 15, 25]]) {
+      ctx.beginPath();
+      ctx.ellipse(ax + dx, ay + ah - ph * 0.42, pw * 0.62, ph * 0.5, 0, 0, 7);
+      ctx.fill();
+      ctx.fillRect(ax + dx - pw * 0.3, ay + ah - ph, pw * 0.6, 7);
+    }
+    ctx.strokeStyle = '#a8734a'; ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.moveTo(ax - aw / 2, ay + ah); ctx.lineTo(ax - aw / 2, ay + ah * 0.35);
     ctx.quadraticCurveTo(ax, ay - ah * 0.25, ax + aw / 2, ay + ah * 0.35);
     ctx.lineTo(ax + aw / 2, ay + ah); ctx.stroke();
-  }
-  // Chimneys with smoke puffs
-  ctx.fillStyle = '#33201a';
-  for (const cx of [180, 620, 1080]) {
-    ctx.fillRect(cx - 16, 0, 32, 74);
-    ctx.fillRect(cx - 22, 0, 44, 12);
-    for (let p = 0; p < 3; p++) {
-      const py = -((t / 40 + p * 33 + cx) % 90);
-      ctx.fillStyle = `rgba(230,215,200,${0.16 - p * 0.04})`;
-      ctx.beginPath(); ctx.arc(cx + Math.sin(t / 900 + p) * 8, 70 + py, 13 + p * 7, 0, 7); ctx.fill();
-    }
-    ctx.fillStyle = '#33201a';
-  }
-  // Hanging shard mobiles
-  for (let i = 0; i < 9; i++) {
-    const mx = 60 + i * 145, sway = Math.sin(t / 1100 + i * 2.1) * 7;
-    ctx.strokeStyle = 'rgba(243,226,194,.4)'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(mx, 0); ctx.lineTo(mx + sway, 52 + (i % 3) * 16); ctx.stroke();
-    ctx.fillStyle = ['#2e5fa3', '#e8dcc3', '#c96f4a', '#3f7d5a'][i % 4];
-    ctx.save(); ctx.translate(mx + sway, 60 + (i % 3) * 16); ctx.rotate(sway * 0.03);
-    ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(9, 9); ctx.lineTo(-9, 9); ctx.closePath(); ctx.fill();
+    // Keystone
+    ctx.fillStyle = '#c99a5a';
+    ctx.save(); ctx.translate(ax, ay - ah * 0.1); ctx.rotate(0.0);
+    ctx.beginPath(); ctx.moveTo(-11, -8); ctx.lineTo(11, -8); ctx.lineTo(7, 12); ctx.lineTo(-7, 12); ctx.closePath(); ctx.fill();
     ctx.restore();
   }
-  // Clay floor with painted ring
+  // Pennant banners strung across the street
+  for (const [y0, sag] of [[58, 26], [96, 20]]) {
+    ctx.strokeStyle = 'rgba(243,226,194,.45)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-10, y0);
+    ctx.quadraticCurveTo(W / 2, y0 + sag * 2, W + 10, y0 - 8); ctx.stroke();
+    for (let i = 0; i < 16; i++) {
+      const u = (i + 0.5) / 16;
+      const px = -10 + u * (W + 20);
+      const py = (1 - u) * (1 - u) * y0 + 2 * u * (1 - u) * (y0 + sag * 2) + u * u * (y0 - 8);
+      const sway = Math.sin(t / 700 + i * 1.3) * 2.5;
+      ctx.fillStyle = ['#2e5fa3', '#c14424', '#d99a26', '#3f7d5a', '#e8dcc3'][i % 5];
+      ctx.beginPath();
+      ctx.moveTo(px - 13, py); ctx.lineTo(px + 13, py);
+      ctx.lineTo(px + sway, py + 24); ctx.closePath(); ctx.fill();
+    }
+  }
+  // Hanging lanterns, warm orbs on strings
+  for (let i = 0; i < 7; i++) {
+    const mx = 110 + i * 178, sway = Math.sin(t / 1100 + i * 2.1) * 6;
+    const ly = 92 + (i % 3) * 22;
+    ctx.strokeStyle = 'rgba(243,226,194,.5)'; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(mx, 0); ctx.lineTo(mx + sway, ly - 16); ctx.stroke();
+    const lg = ctx.createRadialGradient(mx + sway, ly, 2, mx + sway, ly, 34);
+    lg.addColorStop(0, 'rgba(255,230,160,.95)');
+    lg.addColorStop(0.35, 'rgba(255,176,58,.55)');
+    lg.addColorStop(1, 'rgba(255,140,40,0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath(); ctx.arc(mx + sway, ly, 34, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffb03a';
+    ctx.beginPath(); ctx.ellipse(mx + sway, ly, 11, 14, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#8a4a2d'; ctx.lineWidth = 1.6;
+    for (const dx of [-7, 0, 7]) {
+      ctx.beginPath(); ctx.ellipse(mx + sway + dx * 0.4, ly, 4, 14, 0, 0, 7); ctx.stroke();
+    }
+    ctx.fillStyle = '#5a3420';
+    ctx.fillRect(mx + sway - 6, ly - 18, 12, 5);
+    ctx.fillRect(mx + sway - 6, ly + 13, 12, 5);
+  }
+  // Clay floor with painted ring and firelight reflections
   const floor = ctx.createLinearGradient(0, H * 0.72, 0, H);
-  floor.addColorStop(0, '#7a4630'); floor.addColorStop(1, '#4a2a1e');
+  floor.addColorStop(0, '#96603c'); floor.addColorStop(0.4, '#7a4630'); floor.addColorStop(1, '#4a2a1e');
   ctx.fillStyle = floor; ctx.fillRect(0, H * 0.72, W, H * 0.28);
-  ctx.strokeStyle = 'rgba(46,95,163,.55)'; ctx.lineWidth = 4;
+  for (let i = 0; i < 5; i++) {
+    const ax = 90 + i * 265;
+    const rg = ctx.createLinearGradient(0, H * 0.72, 0, H);
+    rg.addColorStop(0, 'rgba(255,180,80,.34)');
+    rg.addColorStop(1, 'rgba(255,140,50,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.moveTo(ax - 46, H * 0.72); ctx.lineTo(ax + 46, H * 0.72);
+    ctx.lineTo(ax + 74, H); ctx.lineTo(ax - 74, H); ctx.closePath(); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(46,95,163,.6)'; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.ellipse(W / 2, H * 0.86, W * 0.42, H * 0.13, 0, 0, 7); ctx.stroke();
-  ctx.strokeStyle = 'rgba(232,220,195,.35)'; ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,217,138,.5)'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.ellipse(W / 2, H * 0.86, W * 0.36, H * 0.105, 0, 0, 7); ctx.stroke();
+  // Foreground props: stacked pots and a shard pile at the edges
+  for (const [px, flip] of [[36, 1], [1244, -1]]) {
+    ctx.fillStyle = '#8a5138';
+    ctx.beginPath(); ctx.ellipse(px, H - 26, 30, 34, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#a86440';
+    ctx.beginPath(); ctx.ellipse(px - 8 * flip, H - 40, 16, 20, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#2e5fa3';
+    ctx.beginPath(); ctx.ellipse(px, H - 52, 20, 6, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#c96f4a';
+    ctx.beginPath(); ctx.ellipse(px + 26 * flip, H - 14, 18, 15, 0, 0, 7); ctx.fill();
+  }
+  // Rising embers
+  ctx.fillStyle = 'rgba(255,190,90,.75)';
+  for (let i = 0; i < 22; i++) {
+    const ex = (i * 211 + ((t / 28 + i * 37) % 60)) % W;
+    const ey = H * 0.72 - ((t / 22 + i * 53) % 190);
+    ctx.beginPath(); ctx.arc(ex, ey, 1.6 + (i % 3) * 0.7, 0, 7); ctx.fill();
+  }
   if (warm > 0) { ctx.fillStyle = `rgba(255,120,40,${warm})`; ctx.fillRect(0, 0, W, H); }
 }
 
@@ -92,6 +183,26 @@ export function drawHero(ctx, x, y, s, t, opts = {}) {
   ctx.moveTo(-27, -42); ctx.quadraticCurveTo(-34, -105, -20, -132);
   ctx.lineTo(20, -132); ctx.quadraticCurveTo(34, -105, 27, -42);
   ctx.quadraticCurveTo(0, -32, -27, -42); ctx.fill();
+  // Coat shading, gold trim and a flowing ember scarf: she reads as the
+  // hero at thumbnail size, not as one more clay pot.
+  ctx.fillStyle = 'rgba(16,32,64,.35)';
+  ctx.beginPath();
+  ctx.moveTo(8, -132); ctx.lineTo(20, -132);
+  ctx.quadraticCurveTo(34, -105, 27, -42);
+  ctx.quadraticCurveTo(16, -36, 8, -40); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#ffb03a'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-27, -42); ctx.quadraticCurveTo(0, -32, 27, -42); ctx.stroke();
+  const scarfWave = Math.sin(t / 380) * 5;
+  ctx.fillStyle = '#c14424';
+  ctx.beginPath();
+  ctx.moveTo(-14, -128);
+  ctx.quadraticCurveTo(-52, -118 + scarfWave, -66, -92 + scarfWave * 1.6);
+  ctx.quadraticCurveTo(-44, -96, -30, -106);
+  ctx.quadraticCurveTo(-20, -114, -8, -118);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#e86a2a';
+  ctx.beginPath(); ctx.ellipse(0, -126, 17, 8, 0, 0, 7); ctx.fill();
   // Cream apron with glaze splatters
   ctx.fillStyle = '#f0e2c4';
   ctx.beginPath();
@@ -124,6 +235,14 @@ export function drawHero(ctx, x, y, s, t, opts = {}) {
   ctx.fillStyle = '#c14424';
   ctx.beginPath(); ctx.moveTo(3, -10); ctx.lineTo(35, -2); ctx.lineTo(35, 3); ctx.lineTo(3, 10); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#4a3428'; ctx.fillRect(38, -3, 14, 6);
+  if (opts.pumping) { // flame puff from the bellows nozzle
+    ctx.fillStyle = 'rgba(255,150,50,.92)';
+    ctx.beginPath();
+    ctx.moveTo(52, 0); ctx.quadraticCurveTo(68, -7, 82, 0);
+    ctx.quadraticCurveTo(68, 7, 52, 0); ctx.fill();
+    ctx.fillStyle = '#ffd98a';
+    ctx.beginPath(); ctx.ellipse(62, 0, 8, 3.4, 0, 0, 7); ctx.fill();
+  }
   ctx.restore();
   // Head, hair, hat
   ctx.fillStyle = '#e8b08a';
@@ -142,9 +261,27 @@ export function drawHero(ctx, x, y, s, t, opts = {}) {
   ctx.moveTo(-17, -163); ctx.quadraticCurveTo(-14, -190, 0, -192);
   ctx.quadraticCurveTo(15, -190, 17, -163); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#ffb03a'; ctx.fillRect(-17, -168, 34, 5);
+  // Kiln goggles pushed up on the hat, strap and brass rims
+  ctx.strokeStyle = '#4a3428'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-18, -176); ctx.quadraticCurveTo(0, -184, 18, -176); ctx.stroke();
+  for (const dx of [-9, 9]) {
+    ctx.fillStyle = 'rgba(127,196,232,.85)';
+    ctx.beginPath(); ctx.arc(dx, -178, 7.5, 0, 7); ctx.fill();
+    ctx.lineWidth = 2.6; ctx.strokeStyle = '#d99a26';
+    ctx.beginPath(); ctx.arc(dx, -178, 7.5, 0, 7); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.8)';
+    ctx.beginPath(); ctx.arc(dx - 2.5, -181, 2.2, 0, 7); ctx.fill();
+  }
   ctx.restore();
 }
 
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
+  const g = Math.min(255, Math.round(((n >> 8) & 255) * f));
+  const b = Math.min(255, Math.round((n & 255) * f));
+  return `rgb(${r},${g},${b})`;
+}
 function glazePattern(ctx, color, w, h) {
   ctx.strokeStyle = color; ctx.lineWidth = 3.4;
   for (let i = -1; i <= 1; i++) {
@@ -167,6 +304,15 @@ export function drawEnemy(ctx, e, x, y, s, t) {
   ctx.beginPath(); ctx.ellipse(0, 5 - bob, 52, 10, 0, 0, 7); ctx.fill();
   const body = flash ? '#fff3c4' : e.body;
   const shape = e.shape;
+  // Phase-2 / elite aura: a breathing ring of fire behind the body
+  if (e.phase2 || e.elite) {
+    const auraR = (shape === 'kiln' ? 128 : 92) + Math.sin(t / 260) * 6;
+    const ag = ctx.createRadialGradient(0, -70, 10, 0, -70, auraR);
+    ag.addColorStop(0, e.phase2 ? 'rgba(255,120,40,.42)' : 'rgba(217,79,120,.30)');
+    ag.addColorStop(1, 'rgba(255,120,40,0)');
+    ctx.fillStyle = ag;
+    ctx.beginPath(); ctx.arc(0, -70, auraR, 0, 7); ctx.fill();
+  }
   const bw = shape === 'kiln' ? 86 : shape === 'matron' ? 66 : shape === 'shard' ? 34 : shape === 'jar' ? 40 : shape === 'amphora' ? 47 : shape === 'imp' ? 44 : 52;
   const bh = shape === 'kiln' ? 150 : shape === 'matron' ? 118 : shape === 'shard' ? 62 : shape === 'hound' ? 74 : 104;
   // Stubby arms
@@ -174,8 +320,13 @@ export function drawEnemy(ctx, e, x, y, s, t) {
   const wave = Math.sin(t / 380 + x * 0.1) * 7;
   ctx.beginPath(); ctx.moveTo(-bw * 0.8, -bh * 0.62); ctx.quadraticCurveTo(-bw * 1.15, -bh * 0.4, -bw * 1.05, -bh * 0.2 + wave); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(bw * 0.8, -bh * 0.62); ctx.quadraticCurveTo(bw * 1.15, -bh * 0.42, bw * 1.05, -bh * 0.24 - wave); ctx.stroke();
-  // Body by vessel shape
-  ctx.fillStyle = body;
+  // Body by vessel shape, lit from the kiln mouths: bright shoulder,
+  // deep clay shadow at the base, a dark fired outline.
+  const bodyGrad = ctx.createLinearGradient(-bw, -bh, bw * 0.6, 0);
+  bodyGrad.addColorStop(0, flash ? '#fff8e0' : shade(e.body, 1.28));
+  bodyGrad.addColorStop(0.55, body);
+  bodyGrad.addColorStop(1, flash ? '#ffe9b0' : shade(e.body, 0.62));
+  ctx.fillStyle = bodyGrad;
   ctx.beginPath();
   if (shape === 'kiln') {
     ctx.moveTo(-bw, 0); ctx.lineTo(-bw, -bh * 0.45);
@@ -198,6 +349,11 @@ export function drawEnemy(ctx, e, x, y, s, t) {
     ctx.ellipse(0, -bh * 0.48, bw, bh * 0.52, 0, 0, 7);
   }
   ctx.fill();
+  ctx.lineWidth = 3.2; ctx.strokeStyle = 'rgba(36,22,16,.55)';
+  ctx.stroke();
+  // Specular shoulder highlight
+  ctx.fillStyle = 'rgba(255,240,210,.18)';
+  ctx.beginPath(); ctx.ellipse(-bw * 0.42, -bh * 0.78, bw * 0.2, bh * 0.13, 0.6, 0, 7); ctx.fill();
   // Glaze pattern band
   ctx.save();
   ctx.beginPath(); ctx.ellipse(0, -bh * 0.48, bw * 0.96, bh * 0.5, 0, 0, 7); ctx.clip();
@@ -256,6 +412,53 @@ export function drawEnemy(ctx, e, x, y, s, t) {
     ctx.fillStyle = '#33241a';
     ctx.beginPath(); ctx.arc(-bw * 1.28, -bh * 0.56, 6, 0, 7); ctx.fill();
   }
+  // Affix tells, readable before a card is committed
+  if (e.affix === 'armored') { // riveted iron bands
+    for (const fy of [0.3, 0.55]) {
+      ctx.strokeStyle = '#5a6b7a'; ctx.lineWidth = 9;
+      ctx.beginPath(); ctx.ellipse(0, -bh * fy, bw * 0.94, bh * 0.16, 0, 0.12, Math.PI - 0.12); ctx.stroke();
+      ctx.fillStyle = '#d8e2ea';
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath(); ctx.arc(i * bw * 0.36, -bh * fy + bh * 0.13, 3, 0, 7); ctx.fill();
+      }
+    }
+  } else if (e.affix === 'spiky') { // shard spikes around the rim
+    ctx.fillStyle = '#e8dcc3';
+    for (let i = 0; i < 7; i++) {
+      const a = Math.PI * (0.08 + i * 0.14);
+      const sx = Math.cos(a) * bw * 0.92, sy = -bh * 0.48 - Math.sin(a) * bh * 0.48;
+      ctx.save(); ctx.translate(sx, sy); ctx.rotate(-a + Math.PI / 2);
+      ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(7, 4); ctx.lineTo(-7, 4); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+  } else if (e.affix === 'volatile') { // glowing core about to burst
+    const pulse = 0.75 + 0.25 * Math.sin(t / 180);
+    const cg = ctx.createRadialGradient(0, -bh * 0.42, 2, 0, -bh * 0.42, bw * 0.62);
+    cg.addColorStop(0, `rgba(255,240,180,${pulse})`);
+    cg.addColorStop(0.4, `rgba(255,110,40,${0.75 * pulse})`);
+    cg.addColorStop(1, 'rgba(200,50,20,0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.arc(0, -bh * 0.42, bw * 0.62, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,176,58,.95)'; ctx.lineWidth = 2.6;
+    for (const a of [0.4, 1.5, 2.6, 3.8, 5.1]) {
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * bw * 0.18, -bh * 0.42 + Math.sin(a) * bh * 0.14);
+      ctx.lineTo(Math.cos(a) * bw * 0.55, -bh * 0.42 + Math.sin(a) * bh * 0.3);
+      ctx.stroke();
+    }
+  }
+  // Elite / boss crown
+  if (e.elite || shape === 'kiln') {
+    const cy = shape === 'kiln' ? -bh * 1.16 : -bh * 1.1;
+    ctx.fillStyle = '#d99a26';
+    ctx.beginPath();
+    ctx.moveTo(-24, cy + 12); ctx.lineTo(-24, cy - 8); ctx.lineTo(-12, cy + 3);
+    ctx.lineTo(0, cy - 15); ctx.lineTo(12, cy + 3); ctx.lineTo(24, cy - 8);
+    ctx.lineTo(24, cy + 12); ctx.closePath(); ctx.fill();
+    ctx.lineWidth = 2.2; ctx.strokeStyle = '#8a5a14'; ctx.stroke();
+    ctx.fillStyle = '#c14424';
+    ctx.beginPath(); ctx.arc(0, cy + 5, 4.5, 0, 7); ctx.fill();
+  }
   // Eyes + mouth (angry kiln folk)
   const ey = shape === 'kiln' ? -bh * 0.78 : -bh * 0.66;
   ctx.fillStyle = '#fff8ea';
@@ -282,7 +485,7 @@ export function drawEnemy(ctx, e, x, y, s, t) {
   }
   // Wet glaze sheen
   if (e.glaze > 0) {
-    ctx.fillStyle = 'rgba(127,196,232,.26)';
+    ctx.fillStyle = 'rgba(127,196,232,.16)';
     ctx.beginPath(); ctx.ellipse(0, -bh * 0.48, bw * 0.9, bh * 0.48, 0, 0, 7); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.65)';
     ctx.beginPath(); ctx.ellipse(-bw * 0.42, -bh * 0.72, bw * 0.16, bh * 0.2, 0.5, 0, 7); ctx.fill();

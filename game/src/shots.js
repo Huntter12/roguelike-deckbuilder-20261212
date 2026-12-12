@@ -6,7 +6,7 @@ import { reachableIds, nodeById } from './room-map.js';
 
 function growDeck(run) {
   run.deck.push(
-    { id: 'cobaltSlip', up: false }, { id: 'firingLine', up: true },
+    { id: 'cobaltSlip', up: false }, { id: 'firingLine', up: 2 },
     { id: 'kilnWall', up: false }, { id: 'twinTongs', up: false },
     { id: 'glazeTorrent', up: false }, { id: 'emberBrand', up: false },
   );
@@ -35,11 +35,14 @@ export function stageShot(run, shot, ui) {
     startCombat(run, 'combat', 3);
     const c = run.combat;
     c.enemies = ['mugBrute', 'jarSprite', 'coilSnake'].map((t) => makeEnemy(run, t, 3));
-    c.enemies[0].hp = 22; c.enemies[0].glaze = 3; c.enemies[0].intent = { t: 'atk', n: 9 };
-    c.enemies[1].hp = 18; c.enemies[1].ember = 2; c.enemies[1].intent = { t: 'soot', n: 1 };
-    c.enemies[2].hp = 27; c.enemies[2].shell = 8; c.enemies[2].cracked = 1; c.enemies[2].intent = { t: 'shell', n: 8 };
+    c.enemies[0].hp = 22; c.enemies[0].glaze = 3; c.enemies[0].affix = 'armored'; c.enemies[0].shell = 6;
+    c.enemies[0].intent = { t: 'atk', n: 9 };
+    c.enemies[1].hp = 18; c.enemies[1].ember = 2; c.enemies[1].affix = 'spiky';
+    c.enemies[1].intent = { t: 'soot', n: 1 };
+    c.enemies[2].hp = 27; c.enemies[2].shell = 8; c.enemies[2].cracked = 1; c.enemies[2].affix = 'volatile';
+    c.enemies[2].intent = { t: 'shell', n: 8 };
     c.hand = [
-      { id: 'cobaltSlip', up: false }, { id: 'firingLine', up: true },
+      { id: 'cobaltSlip', up: false }, { id: 'firingLine', up: 2 },
       { id: 'kilnWall', up: false }, { id: 'twinTongs', up: false },
       { id: 'glazeTorrent', up: false },
     ];
@@ -47,14 +50,17 @@ export function stageShot(run, shot, ui) {
     c.discard = run.deck.slice(0, 6);
     c.energy = 2; c.kiln = 7; c.turn = 3;
     c.player.shell = 9; c.player.temper = 1;
-    run.banner = ''; run.bannerAt = -9999;
-    run.floaters = [{ x: 598, y: 196, text: '-14', color: '#ffd98a', at: ui.t - 350, big: true }];
+    run.banner = 'GLAZE SET! +14 · +11 Shell'; run.bannerAt = ui.t - 500;
+    run.floaters = [
+      { x: 705, y: 238, text: '-14', color: '#ffd98a', at: ui.t - 350, big: true },
+      { x: 360, y: 208, text: '+11 Shell', color: '#a8d8b8', at: ui.t - 420, big: false },
+    ];
     ui.selected = 1; ui.hoverEnemy = 0;
   } else if (shot === 'map') {
     growDeck(run);
     walkTo(run, 4);
     run.hp = 54; run.shards = 142;
-    gainCharm(run, 'glazeSpoon'); gainCharm(run, 'shardMagnet');
+    gainCharm(run, 'glazeSpoon'); gainCharm(run, 'warmBricks');
     run.screen = 'map';
     run.message = 'The road forks in gold: a Strange Event above, Combat below — choose.';
   } else if (shot === 'reward') {
@@ -62,7 +68,7 @@ export function stageShot(run, shot, ui) {
     walkTo(run, 3);
     run.hp = 47; run.shards = 168;
     gainCharm(run, 'glazeSpoon');
-    run.reward = { choices: ['bellowsHeart', 'glazeTorrent', 'whiteHeat'], shards: 38, charm: 'glazeSpoon' };
+    run.reward = { choices: ['bellowsHeart', 'glazeTorrent', 'whiteHeat'], shards: 38, charm: 'warmBricks' };
     run.screen = 'reward';
     ui.hoverAction = 'reward0';
   } else if (shot === 'boss') {
@@ -79,7 +85,7 @@ export function stageShot(run, shot, ui) {
     const boss = c.enemies[0];
     boss.hp = 82; boss.glaze = 3; boss.cracked = 2; boss.ember = 2; boss.phase2 = true; boss.temper = 3;
     boss.intent = { t: 'charge', n: 27 };
-    const shard = makeEnemy(run, 'shardling', 8);
+    const shard = makeEnemy(run, 'shardling', 8, 'volatile');
     shard.hp = 11; shard.intent = { t: 'atk', n: 7 };
     c.enemies.push(shard);
     c.hand = [
@@ -91,9 +97,9 @@ export function stageShot(run, shot, ui) {
     c.discard = run.deck.slice(0, 7);
     c.energy = 3; c.kiln = 8; c.turn = 6;
     c.player.shell = 12; c.player.temper = 2; c.player.cracked = 1;
-    run.banner = 'GLAZE SET! +14 · +10 Shell';
+    run.banner = 'GLAZE SET! +14 · +11 Shell';
     run.bannerAt = ui.t - 500;
-    run.floaters = [{ x: 925, y: 215, text: '-22', color: '#ffd98a', at: ui.t - 300, big: true }];
+    run.floaters = [{ x: 940, y: 225, text: '-22', color: '#ffd98a', at: ui.t - 300, big: true }];
     ui.selected = 3; ui.hoverEnemy = 0;
   }
   return run;

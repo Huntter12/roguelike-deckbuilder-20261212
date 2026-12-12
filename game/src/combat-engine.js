@@ -1,37 +1,52 @@
 // Combat engine: draw 5, spend Heat (energy) on cards, telegraphed enemy
 // intents resolve, glaze sets, kiln overheats. Pure logic, no DOM, so the
 // headless auto-player can simulate whole runs for balance checks.
-import { CARDS, cardDef, REWARD_POOL, CHARMS, VIALS } from './cards-catalog.js';
-import { ENEMIES, encounterFor } from './enemy-intents.js';
+import { CARDS, cardDef, REWARD_POOL, CHARMS, VIALS, activeSynergies } from './cards-catalog.js';
+import { ENEMIES, encounterFor, AFFIXES } from './enemy-intents.js';
 import { nodeById } from './room-map.js';
 import { stokeKiln, isFired, spendFired, GLAZE_SET_DMG } from './kiln-heat.js';
 import { clamp } from './seeded-random.js';
 
-export function makeEnemy(run, type, floor) {
+export function makeEnemy(run, type, floor, affix = null) {
   const base = ENEMIES[type];
   const hp = Math.round(base.hp * (1 + floor * 0.035));
-  return {
+  const e = {
     type, name: base.name, shape: base.shape, body: base.body, glazeColor: base.glaze,
     hp, maxHp: hp, shell: 0, cracked: 0, soot: 0, ember: 0, glaze: 0, temper: 0,
     intentIdx: run.rng.int(0, base.intents.length - 1), intent: null,
     atkBonus: Math.floor(floor / 3), phase2: false, flashAt: 0, dead: false,
+    affix, elite: !!base.elite, boss: !!base.boss,
   };
+  if (affix === 'armored') e.shell = 5 + Math.floor(floor / 3);
+  return e;
 }
+export { AFFIXES };
 function rollIntent(run, e) {
   const base = ENEMIES[e.type];
-  e.intent = { ...base.intents[e.intentIdx % base.intents.length] };
+  const table = e.phase2 && base.phase2Intents ? base.phase2Intents : base.intents;
+  e.intent = { ...table[e.intentIdx % table.length] };
   e.intentIdx++;
   if (e.intent.n && (e.intent.t === 'atk' || e.intent.t === 'multi' || e.intent.t === 'charge'))
     e.intent.n += e.atkBonus + e.temper;
 }
 export function startCombat(run, kind, floor) {
   const types = encounterFor(run.rng, floor, kind);
+  // Deeper chambers fire affixed golems; elites usually carry one.
+  // The boss never does — its second phase is affix enough.
+  const enemies = types.map((t) => {
+    let affix = null;
+    if (t !== 'firstKiln' && floor >= 2 && run.rng.chance(ENEMIES[t].elite ? 0.65 : 0.22))
+      affix = run.rng.pick(Object.keys(AFFIXES));
+    return makeEnemy(run, t, floor, affix);
+  });
+  const padded = activeSynergies(run).some((s) => s.name === 'Padded Bellows');
   const combat = {
     kind, floor, turn: 1, energy: 3, maxEnergy: 3, kiln: 2,
-    enemies: types.map((t) => makeEnemy(run, t, floor)),
+    enemies,
     drawPile: run.rng.shuffle(run.deck.map((c) => ({ ...c }))),
     hand: [], discard: [], exhaustPile: [],
-    player: { shell: run.charms.includes('warmBricks') ? 6 : 0, temper: 0, soot: 0, cracked: 0, ember: 0, glaze: 0 },
+    player: { shell: (run.charms.includes('warmBricks') ? 6 : 0) + (padded ? 5 : 0),
+      temper: 0, soot: 0, cracked: 0, ember: 0, glaze: 0 },
     powers: {}, over: false,
   };
   run.combat = combat;
@@ -68,10 +83,25 @@ function hurtEnemy(run, e, raw, events, opts = {}) {
   if (e.hp <= 0 && !e.dead) {
     e.dead = true; e.hp = 0; run.kills++;
     events.push({ t: 'kill', enemy: e });
+    if (e.affix === 'volatile' && !opts.chain) {
+      events.push({ t: 'banner', text: e.name + ' BURSTS — 7 to the other golems!' });
+      for (const other of run.combat.enemies)
+        if (other !== e && !other.dead) hurtEnemy(run, other, 7, events, { chain: true });
+    }
   }
+  if (e.affix === 'spiky' && opts.fromCard && dmg + blocked > 0 && run.hp > 0)
+    hurtPlayer(run, 2, events);
   if (e.type === 'firstKiln' && !e.phase2 && e.hp > 0 && e.hp <= e.maxHp / 2) {
-    e.phase2 = true; e.temper += 3; e.shell += 15;
-    events.push({ t: 'banner', text: 'THE KILN CRACKS OPEN — IT BURNS HOTTER!' });
+    e.phase2 = true; e.temper += 2; e.shell += 10;
+    events.push({ t: 'banner', text: 'THE KILN CRACKS OPEN — PHASE 2!' });
+    if (run.combat.enemies.filter((x) => !x.dead).length < 3) {
+      const s = makeEnemy(run, 'shardling', run.combat.floor, 'volatile');
+      s.hp = Math.ceil(s.maxHp / 2);
+      rollIntent(run, s);
+      run.combat.enemies.push(s);
+    }
+    e.intentIdx = 0;
+    rollIntent(run, e);
   }
   return dmg;
 }
@@ -115,11 +145,12 @@ export function playCard(run, handIdx, targetIdx = 0) {
       const bonus = GLAZE_SET_DMG + e.glaze * 2;
       e.glaze = 0;
       run.glazeSets++;
-      const shellGain = 6 + (run.charms.includes('glazeSpoon') ? 4 : 0);
+      const shellGain = 7 + (run.charms.includes('glazeSpoon') ? 4 : 0);
       c.player.shell += shellGain;
       events.push({ t: 'banner', text: `GLAZE SET! +${bonus} dmg, +${shellGain} Shell` });
       events.push({ t: 'glazeSet', enemy: e });
-      hurtEnemy(run, e, bonus, events);
+      hurtEnemy(run, e, bonus, events, { fromCard: true });
+      if (activeSynergies(run).some((s) => s.name === 'Kiln Breakfast')) drawCards(run, 1);
     }
     const hits = def.hits || 1;
     for (let h = 0; h < hits && !e.dead; h++) {
@@ -128,7 +159,7 @@ export function playCard(run, handIdx, targetIdx = 0) {
         dmg += c.player.temper;
         if (c.player.soot > 0) dmg = Math.ceil(dmg * 0.75);
         dmg = Math.ceil(dmg * mult);
-        hurtEnemy(run, e, dmg, events);
+        hurtEnemy(run, e, dmg, events, { fromCard: true });
       }
     }
     if (def.glaze) e.glaze += def.glaze;
@@ -143,14 +174,51 @@ export function playCard(run, handIdx, targetIdx = 0) {
   if (def.power) c.powers[def.power] = true;
   if (def.energy) c.energy += def.energy;
   if (def.heal) run.hp = clamp(run.hp + def.heal, 0, run.maxHp);
+  if (def.selfDmg) hurtPlayer(run, def.selfDmg, events);
   if (def.cool) c.kiln = Math.max(0, c.kiln - def.cool);
-  if (def.kiln) stokeKiln(c, def.kiln, events);
-  if (def.cost === 'X') stokeKiln(c, cost, events);
+  if (def.kiln && stokeKiln(c, def.kiln, events)) hurtPlayer(run, 3, events);
+  if (def.cost === 'X' && stokeKiln(c, cost, events)) hurtPlayer(run, 3, events);
   if (def.draw) drawCards(run, def.draw);
   (def.exhaust ? c.exhaustPile : c.discard).push(inst);
   events.push({ t: 'played', def });
   checkCombatEnd(run, events);
   return events;
+}
+
+// What the targeting ribbon promises: the same arithmetic playCard will
+// run — Glaze Set bonus, Temper, Soot, FIRED multiplier, Cracked, Shell —
+// so the number on screen is the number that lands.
+export function predictDamage(run, inst, target) {
+  const c = run.combat;
+  if (!c || !inst || !target) return null;
+  const def = cardDef(inst);
+  if (!def.dmg && !def.dmgPerX) return null;
+  const cost = def.cost === 'X' ? c.energy : def.cost;
+  let total = 0;
+  let shell = target.shell;
+  const land = (raw) => {
+    let dmg = raw;
+    if (target.cracked > 0) dmg = Math.ceil(dmg * 1.5);
+    const blocked = Math.min(shell, dmg);
+    shell -= blocked;
+    total += dmg;
+    return dmg - blocked;
+  };
+  let glazeSet = 0;
+  if (def.kind === 'fire' && target.glaze > 0) {
+    glazeSet = GLAZE_SET_DMG + target.glaze * 2;
+    land(glazeSet);
+  }
+  const mult = isFired(c) ? 1.5 : 1;
+  const hits = def.hits || 1;
+  for (let h = 0; h < hits; h++) {
+    let dmg = def.dmgPerX ? def.dmgPerX * cost : def.dmg;
+    dmg += c.player.temper;
+    if (c.player.soot > 0) dmg = Math.ceil(dmg * 0.75);
+    land(Math.ceil(dmg * mult));
+  }
+  const hpDamage = Math.max(0, total - target.shell);
+  return { total, hpDamage, glazeSet, lethal: hpDamage >= target.hp, fired: isFired(c) };
 }
 
 export function useVial(run, idx) {
@@ -252,7 +320,7 @@ export function endTurn(run) {
   c.player.soot = Math.max(0, c.player.soot - 1);
   c.maxEnergy = 3 + (c.powers.heart ? 1 : 0);
   c.energy = c.maxEnergy;
-  if (c.powers.standing) { c.player.shell += 2; stokeKiln(c, 1, events); }
+  if (c.powers.standing) { c.player.shell += 2; if (stokeKiln(c, 1, events)) hurtPlayer(run, 3, events); }
   if (run.hp <= 0) { run.hp = 0; run.screen = 'death'; c.over = true; return events; }
   drawCards(run, 5);
   return events;
@@ -269,19 +337,25 @@ export function enterNode(run, id) {
   if (node.type === 'combat' || node.type === 'elite' || node.type === 'boss') {
     startCombat(run, node.type, node.col);
   } else if (node.type === 'rest') {
-    const unup = run.deck.map((c, i) => ({ c, i })).filter((x) => !x.c.up);
-    run.restChoices = run.rng.shuffle(unup).slice(0, 3).map((x) => x.i);
+    // Tempered cards are offered first: the forge's second firing makes
+    // a MASTERWORK, and that choice should be on the table when it exists.
+    const cand = run.deck.map((c, i) => ({ c, i })).filter((x) => (Number(x.c.up) || 0) < 2);
+    const master = run.rng.shuffle(cand.filter((x) => x.c.up === 1));
+    const plain = run.rng.shuffle(cand.filter((x) => !x.c.up));
+    run.restChoices = [...master, ...plain].slice(0, 3).map((x) => x.i);
     run.screen = 'rest';
   } else if (node.type === 'shop') {
+    const discount = activeSynergies(run).some((s) => s.name === "Merchant's Cousin") ? 0.75 : 1;
+    const price = (n) => Math.round(n * discount);
     const cards = [];
     while (cards.length < 3) {
       const id2 = run.rng.pick(REWARD_POOL);
       if (!cards.some((x) => x.id === id2))
-        cards.push({ id: id2, price: CARDS[id2].rarity === 'rare' ? 110 : CARDS[id2].rarity === 'uncommon' ? 70 : 45, sold: false });
+        cards.push({ id: id2, price: price(CARDS[id2].rarity === 'rare' ? 110 : CARDS[id2].rarity === 'uncommon' ? 70 : 45), sold: false });
     }
     const avail = Object.keys(CHARMS).filter((x) => !run.charms.includes(x));
-    run.shop = { cards, charm: avail.length ? { id: run.rng.pick(avail), price: 120, sold: false } : null,
-      vial: { id: run.rng.pick(Object.keys(VIALS)), price: 35, sold: false }, removePrice: 60, removed: false };
+    run.shop = { cards, charm: avail.length ? { id: run.rng.pick(avail), price: price(120), sold: false } : null,
+      vial: { id: run.rng.pick(Object.keys(VIALS)), price: price(35), sold: false }, removePrice: price(60), removed: false, discount };
     run.screen = 'shop';
   } else if (node.type === 'event') {
     run.event = run.rng.pick(EVENTS);
@@ -311,8 +385,8 @@ export const EVENTS = [
     ] },
 ];
 function temperRandom(run) {
-  const unup = run.deck.filter((c) => !c.up);
-  if (unup.length) run.rng.pick(unup).up = true;
+  const cand = run.deck.filter((c) => (Number(c.up) || 0) < 2);
+  if (cand.length) { const c = run.rng.pick(cand); c.up = (Number(c.up) || 0) + 1; }
 }
 export function eventChoose(run, idx) {
   const msg = run.event.choices[idx].apply(run);
@@ -329,8 +403,10 @@ export function restHeal(run) {
   return heal;
 }
 export function restTemper(run, deckIdx) {
-  if (run.deck[deckIdx]) run.deck[deckIdx].up = true;
+  const c = run.deck[deckIdx];
+  if (c) c.up = Math.min(2, (Number(c.up) || 0) + 1);
   run.screen = 'map';
+  return c ? c.up : 0;
 }
 export function shopBuy(run, what, idx = 0) {
   const s = run.shop;

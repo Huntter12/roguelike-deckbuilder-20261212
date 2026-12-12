@@ -5,7 +5,7 @@ import { drawBackdrop, drawHero, drawEnemy } from './kiln-scenery.js';
 import { drawCard, roundRect } from './card-hand.js';
 import { drawHud, drawBannerAndFloaters, W, H } from './render-battle.js';
 import { ROOM_ICON, ROOM_NAME, reachableIds, nodeById } from './room-map.js';
-import { CARDS, CHARMS, VIALS, cardDef } from './cards-catalog.js';
+import { CARDS, CHARMS, VIALS, cardDef, activeSynergies, synergyWith } from './cards-catalog.js';
 import { deckCounts } from './run-state.js';
 
 function panel(ctx, x, y, w, h, fill = 'rgba(38,24,18,.92)') {
@@ -30,11 +30,11 @@ function titleText(ctx, text, y, size = 34, color = '#fff3c4') {
 }
 export function drawTitle(ctx, run, ui) {
   drawBackdrop(ctx, W, H, ui.t);
-  drawHero(ctx, 250, 400, 1.55, ui.t, { pumping: true });
-  const kiln = { type: 'firstKiln', shape: 'kiln', body: '#9c4a2d', glazeColor: '#ffb03a', hp: 155, maxHp: 155, glaze: 0, flashAt: 0 };
-  drawEnemy(ctx, kiln, 1040, 405, 1.35, ui.t);
-  const mug = { type: 'mugBrute', shape: 'mug', body: '#b85c38', glazeColor: '#e8dcc3', hp: 36, maxHp: 36, glaze: 2, flashAt: 0 };
-  drawEnemy(ctx, mug, 830, 400, 0.95, ui.t);
+  drawHero(ctx, 240, 408, 1.7, ui.t, { pumping: true });
+  const kiln = { type: 'firstKiln', shape: 'kiln', body: '#9c4a2d', glazeColor: '#ffb03a', hp: 155, maxHp: 155, glaze: 0, flashAt: 0, phase2: true };
+  drawEnemy(ctx, kiln, 1050, 410, 1.45, ui.t);
+  const mug = { type: 'mugBrute', shape: 'mug', body: '#b85c38', glazeColor: '#e8dcc3', hp: 36, maxHp: 36, glaze: 2, flashAt: 0, affix: 'armored' };
+  drawEnemy(ctx, mug, 825, 405, 1.05, ui.t);
   titleText(ctx, 'EMBER & INK', 84, 62);
   titleText(ctx, '— The Furnace Ledger —', 132, 26, '#ffd98a');
   panel(ctx, 400, 162, 480, 168);
@@ -215,7 +215,7 @@ export function drawMap(ctx, run, ui, viewOnly = false) {
   }
   // Legend + side panel
   panel(ctx, 982, 96, 282, 330);
-  drawHero(ctx, 1046, 238, 0.72, ui.t);
+  drawHero(ctx, 1046, 242, 0.8, ui.t);
   ctx.textAlign = 'left'; ctx.fillStyle = '#fff3c4'; ctx.font = 'bold 17px Georgia, serif';
   ctx.fillText('MIRA', 1108, 128);
   ctx.font = '14.5px Georgia, serif'; ctx.fillStyle = '#f3e2c2';
@@ -227,7 +227,10 @@ export function drawMap(ctx, run, ui, viewOnly = false) {
   ctx.fillText('CHARMS', 1002, 262);
   ctx.font = '13px Georgia, serif'; ctx.fillStyle = '#f3e2c2';
   if (!run.charms.length) ctx.fillText('none yet — elites carry them', 1002, 284);
-  run.charms.slice(0, 4).forEach((id, i) => ctx.fillText('✦ ' + CHARMS[id].name, 1002, 284 + i * 20));
+  run.charms.slice(0, 3).forEach((id, i) => ctx.fillText('✦ ' + CHARMS[id].name, 1002, 284 + i * 20));
+  const syn = activeSynergies(run);
+  ctx.fillStyle = '#a8d8b8'; ctx.font = 'bold 12.5px Georgia, serif';
+  ctx.fillText(syn.length ? '✦ SYNERGY: ' + syn.map((s) => s.name).join(' · ') : 'charm pairs wake synergies', 1002, 348, 248);
   ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 14px Georgia, serif';
   ctx.fillText('LEGEND', 1002, 372);
   ctx.font = '13px Georgia, serif'; ctx.fillStyle = '#f3e2c2';
@@ -247,16 +250,29 @@ function deckPanel(ctx, run, x, y, w, h) {
   ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 15px Georgia, serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText(`YOUR DECK (${run.deck.length})`, x + 16, y + 22);
   const counts = deckCounts(run);
-  const entries = Object.entries(counts).sort((a, b) => CARDS[a[0].replace('+', '')].name.localeCompare(CARDS[b[0].replace('+', '')].name));
+  const baseId = (id) => id.replace(/\+/g, '');
+  const entries = Object.entries(counts).sort((a, b) => CARDS[baseId(a[0])].name.localeCompare(CARDS[baseId(b[0])].name));
   ctx.font = '13.5px Georgia, serif'; ctx.fillStyle = '#f3e2c2';
   const kinds = {};
   for (const c of run.deck) kinds[CARDS[c.id].kind] = (kinds[CARDS[c.id].kind] || 0) + 1;
-  entries.slice(0, 16).forEach(([id, n], i) => {
-    const col = i >= 8 ? 1 : 0, row = i % 8;
-    ctx.fillText(`${n}× ${CARDS[id.replace('+', '')].name}${id.endsWith('+') ? '+' : ''}`, x + 16 + col * (w / 2), y + 50 + row * 21);
+  entries.slice(0, 14).forEach(([id, n], i) => {
+    const col = i >= 7 ? 1 : 0, row = i % 7;
+    const plus = (id.match(/\+*$/) || [''])[0];
+    ctx.fillStyle = plus === '++' ? '#ffd98a' : '#f3e2c2';
+    ctx.fillText(`${n}× ${CARDS[baseId(id)].name}${plus}`, x + 16 + col * (w / 2), y + 50 + row * 21);
   });
+  const masterworks = run.deck.filter((c) => c.up === 2).length;
   ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 13px Georgia, serif';
-  ctx.fillText(Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join('  ·  '), x + 16, y + h - 42);
+  ctx.fillText(Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join('  ·  ')
+    + (masterworks ? `  ·  ★ ${masterworks} MASTERWORK` : ''), x + 16, y + h - 62, w - 28);
+  const syn = activeSynergies(run);
+  const pending = !syn.length && run.reward && run.reward.charm
+    ? synergyWith(run, run.reward.charm) : null;
+  ctx.fillStyle = '#a8d8b8'; ctx.font = 'bold 12.5px Georgia, serif';
+  ctx.fillText(syn.length ? '✦ ' + syn.map((s) => `${s.name}: ${s.text}`).join('  ')
+    : pending ? `✦ ${pending.name} wakes with ${CHARMS[run.reward.charm].name}: ${pending.text}`
+    : 'Charm pairs wake synergies — draft toward a pair.',
+    x + 16, y + h - 40, w - 28);
   ctx.fillStyle = 'rgba(243,226,194,.8)'; ctx.font = 'italic 12.5px Georgia, serif';
   ctx.fillText('Glaze first, then fire: set the glaze.', x + 16, y + h - 18);
 }
@@ -266,12 +282,34 @@ export function drawReward(ctx, run, ui) {
   drawHero(ctx, 130, 392, 1.05, ui.t, { pumping: true });
   titleText(ctx, 'CHOOSE A GLAZE', 82, 36);
   ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 17px Georgia, serif'; ctx.textAlign = 'center';
-  ctx.fillText(`Victory!  +${run.reward.shards} shards${run.reward.charm ? '  ·  charm: ' + CHARMS[run.reward.charm].name : ''}  ·  add one card to your deck`, 640, 116);
+  const charmSyn = run.reward.charm ? synergyWith(run, run.reward.charm) : null;
+  const sub = `Victory!  +${run.reward.shards} shards${run.reward.charm ? '  ·  charm: ' + CHARMS[run.reward.charm].name : ''}${charmSyn ? `  ·  ✦ wakes ${charmSyn.name}!` : ''}  ·  add one card`;
+  const subW = ctx.measureText(sub).width + 36;
+  ctx.fillStyle = 'rgba(30,18,14,.9)';
+  roundRect(ctx, 640 - subW / 2, 102, subW, 28, 14); ctx.fill();
+  ctx.lineWidth = 1.8; ctx.strokeStyle = '#c99a5a';
+  roundRect(ctx, 640 - subW / 2, 102, subW, 28, 14); ctx.stroke();
+  ctx.fillStyle = '#ffd98a';
+  ctx.fillText(sub, 640, 117);
+  const kindCount = (kind) => run.deck.filter((c) => CARDS[c.id].kind === kind).length;
   run.reward.choices.forEach((id, i) => {
-    const x = 300 + i * 225, y = 142;
+    const x = 300 + i * 225, y = 138;
     const hover = ui.hoverAction === 'reward' + i;
-    drawCard(ctx, x, y - (hover ? 12 : 0), 196, 256, { id, up: false }, { selected: hover });
-    ui.regions.push({ x, y: y - 12, w: 196, h: 268, action: 'reward', idx: i });
+    drawCard(ctx, x, y - (hover ? 12 : 0), 196, 248, { id, up: false }, { selected: hover });
+    ui.regions.push({ x, y: y - 12, w: 196, h: 260, action: 'reward', idx: i });
+    // Why this card, in this deck: the synergy, named under the card.
+    const def = CARDS[id];
+    const note = def.kind === 'fire' ? `sets Glaze · ${kindCount('glaze')} glaze cards feed it`
+      : def.kind === 'glaze' ? `coats for ${kindCount('fire')} fire cards to set`
+      : def.kind === 'power' ? 'a power: pays every turn after'
+      : def.kind === 'shell' ? `Shell now, ${kindCount('shell')} shell cards deep`
+      : 'keeps the hand moving';
+    ctx.font = 'bold 12.5px Georgia, serif'; ctx.textAlign = 'center';
+    const nw = ctx.measureText(note).width + 20;
+    ctx.fillStyle = hover ? 'rgba(90,52,10,.95)' : 'rgba(30,18,14,.88)';
+    roundRect(ctx, x + 98 - nw / 2, y + 254, nw, 22, 11); ctx.fill();
+    ctx.fillStyle = '#ffd98a';
+    ctx.fillText(note, x + 98, y + 266);
   });
   deckPanel(ctx, run, 972, 142, 292, 256);
   button(ctx, ui, 520, 416, 240, 44, 'SKIP  (+12 shards)', 'skipReward');
@@ -281,15 +319,22 @@ export function drawRest(ctx, run, ui) {
   drawHud(ctx, run, ui);
   drawHero(ctx, 190, 398, 1.2, ui.t);
   titleText(ctx, 'REST-FORGE', 82, 36);
+  ctx.fillStyle = 'rgba(30,18,14,.88)';
+  roundRect(ctx, 330, 102, 620, 28, 14); ctx.fill();
   ctx.fillStyle = '#f3e2c2'; ctx.font = '16.5px Georgia, serif'; ctx.textAlign = 'center';
-  ctx.fillText('A quiet forge. Sleep by the coals, or temper one card in the fire.', 640, 116);
+  ctx.fillText('A quiet forge. Sleep by the coals, or temper one card in the fire.', 640, 117);
   const heal = Math.round(run.maxHp * 0.3 * (run.charms.includes('kilnKey') ? 1.5 : 1));
   button(ctx, ui, 330, 150, 250, 64, `♨ REST — heal ${heal} HP`, 'restHeal', {}, { font: 18 });
   ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 16px Georgia, serif';
-  ctx.fillText('— or temper a card (upgrade it forever) —', 640, 248);
+  ctx.fillText('— or temper a card: + once, MASTERWORK ++ on the second firing —', 640, 240);
   (run.restChoices || []).forEach((deckIdx, i) => {
-    const x = 380 + i * 200, y = 272;
-    drawCard(ctx, x, y, 158, 196, run.deck[deckIdx], {});
+    const x = 380 + i * 200, y = 254;
+    const inst = run.deck[deckIdx];
+    const next = { id: inst.id, up: Math.min(2, (Number(inst.up) || 0) + 1) };
+    drawCard(ctx, x, y, 158, 188, next, { selected: next.up === 2 });
+    ctx.font = 'bold 13px Georgia, serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = next.up === 2 ? '#ffd98a' : '#f3e2c2';
+    ctx.fillText(next.up === 2 ? '★ becomes MASTERWORK ++' : 'becomes tempered +', x + 79, y + 204);
     ui.regions.push({ x, y, w: 158, h: 196, action: 'restTemper', idx: deckIdx });
   });
   if (!(run.restChoices || []).length) {
@@ -302,8 +347,10 @@ export function drawShop(ctx, run, ui) {
   drawHud(ctx, run, ui);
   drawHero(ctx, 118, 398, 0.95, ui.t);
   titleText(ctx, 'THE SHARD SHOP', 80, 34);
+  ctx.fillStyle = 'rgba(30,18,14,.88)';
+  roundRect(ctx, 340, 98, 600, 28, 14); ctx.fill();
   ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 16px Georgia, serif'; ctx.textAlign = 'center';
-  ctx.fillText(`“Shards for glaze, keeper.”   You carry ◆ ${run.shards}`, 640, 112);
+  ctx.fillText(`“Shards for glaze, keeper.”   You carry ◆ ${run.shards}${run.shop.discount && run.shop.discount < 1 ? '   ·   ✦ Merchant\'s Cousin: -25%' : ''}`, 640, 112);
   run.shop.cards.forEach((item, i) => {
     const x = 232 + i * 205, y = 132;
     drawCard(ctx, x, y, 172, 224, { id: item.id, up: false }, { dim: item.sold || run.shards < item.price });

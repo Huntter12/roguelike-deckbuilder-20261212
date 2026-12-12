@@ -18,10 +18,22 @@ export const ENEMIES = {
     intents: [{ t: 'shell', n: 10 }, { t: 'atk', n: 10 }, { t: 'atk', n: 11 }, { t: 'shell', n: 8 }] },
   amphora:   { name: 'Amphora Elder',  hp: 54, shape: 'amphora', body: '#b85c38', glaze: '#e8dcc3',
     intents: [{ t: 'charge', n: 18 }, { t: 'atk', n: 8 }, { t: 'shell', n: 10 }, { t: 'atk', n: 9 }] },
-  bisqueMatron:{ name: 'Bisque Matron', hp: 80, shape: 'matron', body: '#e8dcc3', glaze: '#b03a5b', elite: true,
+  bisqueMatron:{ name: 'Bisque Matron', hp: 74, shape: 'matron', body: '#e8dcc3', glaze: '#b03a5b', elite: true,
     intents: [{ t: 'summon' }, { t: 'atk', n: 11 }, { t: 'multi', n: 4, hits: 3 }, { t: 'soot', n: 1 }, { t: 'atk', n: 13 }] },
-  firstKiln: { name: 'THE FIRST KILN', hp: 136, shape: 'kiln',   body: '#9c4a2d', glaze: '#ffb03a', boss: true,
-    intents: [{ t: 'atk', n: 12 }, { t: 'summon' }, { t: 'multi', n: 5, hits: 3 }, { t: 'charge', n: 24 }, { t: 'crack', n: 1 }, { t: 'atk', n: 14 }] },
+  firstKiln: { name: 'THE FIRST KILN', hp: 130, shape: 'kiln',   body: '#9c4a2d', glaze: '#ffb03a', boss: true,
+    intents: [{ t: 'atk', n: 12 }, { t: 'summon' }, { t: 'multi', n: 5, hits: 3 }, { t: 'charge', n: 24 }, { t: 'crack', n: 1 }, { t: 'atk', n: 14 }],
+    // Below half HP the kiln cracks open: hotter, faster, no more
+    // breathing room — charges and multi-hits back to back.
+    phase2Intents: [{ t: 'charge', n: 20 }, { t: 'multi', n: 5, hits: 3 }, { t: 'atk', n: 14 }, { t: 'summon' }, { t: 'charge', n: 20 }, { t: 'atk', n: 15 }] },
+};
+// Affixes: one golem in a deeper chamber may come out of the kiln wrong.
+// The badge is shown before you commit a card, so each is a decision:
+// crack the armored shell first, poke the spiky one with cheap hits,
+// and let the volatile one die next to its friends.
+export const AFFIXES = {
+  armored:  { label: 'ARMORED',  color: '#5a6b7a', text: 'Starts with Shell.' },
+  spiky:    { label: 'SPIKY',    color: '#7a3b8f', text: 'Reflects 2 when a card hits it.' },
+  volatile: { label: 'VOLATILE', color: '#a81f12', text: 'Explodes for 7 to other foes on death.' },
 };
 export const INTENT_LABEL = {
   atk: (i) => `ATK ${i.n}`, multi: (i) => `ATK ${i.n}x${i.hits}`,

@@ -6,6 +6,8 @@
 
 **EMBER & INK — The Furnace Ledger.** An original roguelike deckbuilder in a pottery kiln-city: you are Mira, kiln-keeper, climbing nine branching chambers of runaway clay golems to shut down The First Kiln before it fires the whole city solid. Draw five cards, spend Heat, read the golems' telegraphed intents, coat them in wet Glaze and SET it with fire for bonus damage and Shell — but stoke the Kiln Meter past the red line and it singes you. 26 cards, 10 golem types, elites, rest-forges, a shard shop, strange events, charms and flux vials; every run seeded, death ends it.
 
+**v2 — the second firing.** Deeper chambers fire affixed golems (ARMORED iron bands, SPIKY shard rims that reflect, VOLATILE cores that burst into their friends), the rest-forge can fire a tempered card a second time into a gold-framed MASTERWORK ++, charm pairs wake named synergies (Kiln Breakfast, Merchant's Cousin, Padded Bellows), and The First Kiln cracks open at half HP into a hotter second phase that summons a volatile shardling. The targeting arrow now prices the decision before you click — predicted damage, Glaze Set and LETHAL spelled out — and the kiln-city itself is lit: lantern strings, pennant banners, rooftop silhouettes and firelight on the clay floor.
+
 ## Run it
 
 ```sh

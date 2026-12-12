@@ -21,6 +21,9 @@ export function newRun(seed) {
 }
 export function deckCounts(run) {
   const counts = {};
-  for (const c of run.deck) counts[c.id + (c.up ? '+' : '')] = (counts[c.id + (c.up ? '+' : '')] || 0) + 1;
+  for (const c of run.deck) {
+    const key = c.id + '+'.repeat(Math.min(2, Number(c.up) || 0));
+    counts[key] = (counts[key] || 0) + 1;
+  }
   return counts;
 }

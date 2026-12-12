@@ -33,6 +33,36 @@ function drawArt(ctx, art, x, y, w, h, kind) {
   g.addColorStop(1, kind === 'fire' ? '#c14424' : kind === 'glaze' ? '#2e5fa3' : '#6b4a2f');
   ctx.fillStyle = g;
   roundRect(ctx, x, y, w, h, 6); ctx.fill();
+  // Painted backdrop inside the art panel: sun rays for fire, rain
+  // streaks for glaze, brick courses for shell — never a flat void.
+  ctx.save();
+  roundRect(ctx, x, y, w, h, 6); ctx.clip();
+  if (kind === 'fire' || kind === 'power') {
+    ctx.strokeStyle = 'rgba(255,190,90,.35)'; ctx.lineWidth = 5;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(x + w / 2 + Math.cos(a) * w * 0.16, y + h / 2 + Math.sin(a) * h * 0.16);
+      ctx.lineTo(x + w / 2 + Math.cos(a) * w * 0.62, y + h / 2 + Math.sin(a) * h * 0.62);
+      ctx.stroke();
+    }
+  } else if (kind === 'glaze') {
+    ctx.strokeStyle = 'rgba(160,215,245,.4)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    for (let i = 0; i < 12; i++) {
+      const rx = x + 8 + (i * 37) % Math.max(10, w - 14);
+      const ry = y + 6 + (i * 23) % Math.max(10, h - 24);
+      ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 5, ry + 13); ctx.stroke();
+    }
+  } else {
+    ctx.strokeStyle = 'rgba(243,226,194,.22)'; ctx.lineWidth = 2;
+    for (let ry = y + 10; ry < y + h; ry += 13) {
+      ctx.beginPath(); ctx.moveTo(x, ry); ctx.lineTo(x + w, ry); ctx.stroke();
+    }
+  }
+  // Ground shadow ellipse under the subject
+  ctx.fillStyle = 'rgba(0,0,0,.3)';
+  ctx.beginPath(); ctx.ellipse(x + w / 2, y + h * 0.88, w * 0.3, h * 0.07, 0, 0, 7); ctx.fill();
+  ctx.restore();
   const cx = x + w / 2, cy = y + h / 2, s = Math.min(w, h);
   ctx.save();
   ctx.translate(cx, cy);
@@ -59,6 +89,18 @@ function drawArt(ctx, art, x, y, w, h, kind) {
     ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.75)';
     ctx.beginPath(); ctx.ellipse(-s * 0.08, s * 0.1, s * 0.05, s * 0.12, 0.4, 0, 7); ctx.fill();
+    // Satellite droplets + ripple rings
+    ctx.fillStyle = '#a8d8f2';
+    for (const [dx, dy, r] of [[-0.3, -0.16, 0.07], [0.31, -0.05, 0.055], [0.24, 0.24, 0.045]]) {
+      ctx.beginPath();
+      ctx.moveTo(s * dx, s * (dy - r * 1.8));
+      ctx.quadraticCurveTo(s * (dx + r), s * dy, s * dx, s * (dy + r));
+      ctx.quadraticCurveTo(s * (dx - r), s * dy, s * dx, s * (dy - r * 1.8));
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(168,216,242,.8)'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.ellipse(0, s * 0.42, s * 0.3, s * 0.07, 0, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, s * 0.42, s * 0.18, s * 0.045, 0, 0, 7); ctx.stroke();
   } else if (art === 'shield' || art === 'wall' || art === 'mirror') {
     ctx.fillStyle = art === 'mirror' ? '#a8d4ea' : '#c96f4a';
     ctx.beginPath();
@@ -127,6 +169,14 @@ export function drawCard(ctx, x, y, w, h, inst, opts = {}) {
   ctx.lineWidth = opts.selected ? 5 : 3.5;
   ctx.strokeStyle = fired ? '#ffb03a' : RARITY_COLOR[def.rarity];
   roundRect(ctx, x + 1.5, y + 1.5, w - 3, h - 3, 9); ctx.stroke();
+  if (def.up === 2) { // MASTERWORK: double gold frame + corner studs
+    ctx.lineWidth = 2.2; ctx.strokeStyle = '#d99a26';
+    roundRect(ctx, x + 6, y + 6, w - 12, h - 12, 7); ctx.stroke();
+    ctx.fillStyle = '#d99a26';
+    for (const [sx, sy] of [[x + 6, y + 6], [x + w - 6, y + 6], [x + 6, y + h - 6], [x + w - 6, y + h - 6]]) {
+      ctx.beginPath(); ctx.arc(sx, sy, 3.4, 0, 7); ctx.fill();
+    }
+  }
   // Name band
   ctx.fillStyle = KIND_COLOR[def.kind];
   roundRect(ctx, x + 5, y + 5, w - 10, h * 0.15, 6); ctx.fill();
@@ -143,10 +193,15 @@ export function drawCard(ctx, x, y, w, h, inst, opts = {}) {
   ctx.fillText(String(def.cost), x + w * 0.14, y + h * 0.075 + 6);
   // Art
   drawArt(ctx, def.art, x + 7, y + h * 0.19, w - 14, h * 0.36, def.kind);
-  // Type line
-  ctx.fillStyle = RARITY_COLOR[def.rarity];
+  // Type line: kind and rarity always legible; FIRED and MASTERWORK
+  // ride along instead of replacing them.
+  ctx.fillStyle = def.up === 2 ? '#a86f0e' : RARITY_COLOR[def.rarity];
   ctx.font = `bold ${Math.max(9, w * 0.07)}px Georgia, serif`;
-  ctx.fillText(fired ? '★ FIRED ★' : def.kind.toUpperCase() + ' · ' + def.rarity.toUpperCase(), x + w / 2, y + h * 0.6);
+  const typeLine = def.up === 2 ? '★ MASTERWORK'
+    : fired ? '★ FIRED · ' + def.kind.toUpperCase()
+    : def.kind.toUpperCase() + ' · ' + def.rarity.toUpperCase()
+      + (def.up === 1 ? ' +' : '');
+  ctx.fillText(typeLine, x + w / 2, y + h * 0.6, w - 12);
   // Text
   ctx.fillStyle = '#33241a';
   ctx.font = `${Math.max(10.5, w * 0.088)}px Georgia, serif`;

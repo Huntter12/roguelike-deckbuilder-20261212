@@ -6,24 +6,26 @@ import { drawCard, roundRect } from './card-hand.js';
 import { INTENT_LABEL } from './enemy-intents.js';
 import { CHARMS, VIALS } from './cards-catalog.js';
 import { isFired, KILN_MAX, FIRED_AT } from './kiln-heat.js';
+import { AFFIXES } from './enemy-intents.js';
+import { predictDamage } from './combat-engine.js';
 
 export const W = 1280, H = 480;
 export function enemySlots(combat) {
   const alive = combat.enemies.filter((e) => !e.dead);
   const boss = alive.some((e) => e.type === 'firstKiln');
   return alive.map((e, i) => {
-    if (e.type === 'firstKiln') return { e, x: 925, y: 292, s: 1.12 };
-    if (boss) return { e, x: 560, y: 292, s: 0.95 };
-    const xs = alive.length === 1 ? [880] : alive.length === 2 ? [745, 1005] : [655, 870, 1080];
-    return { e, x: xs[i], y: 292, s: e.type === 'bisqueMatron' ? 1.12 : e.type === 'shardling' ? 0.85 : 1.0 };
+    if (e.type === 'firstKiln') return { e, x: 940, y: 288, s: 1.16 };
+    if (boss) return { e, x: 545, y: 288, s: 0.98 };
+    const xs = alive.length === 1 ? [885] : alive.length === 2 ? [745, 1015] : [660, 880, 1090];
+    return { e, x: xs[i], y: 288, s: e.type === 'bisqueMatron' ? 1.22 : e.type === 'shardling' ? 0.95 : 1.12 };
   });
 }
 function statusChips(ctx, x, y, list) {
   let cx = x;
   ctx.font = 'bold 11.5px Georgia, serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   for (const [label, n, color] of list) {
-    if (!n) continue;
-    const text = `${label} ${n}`;
+    if (!n && n !== '') continue;
+    const text = n === '' ? label : `${label} ${n}`;
     const w = ctx.measureText(text).width + 14;
     ctx.fillStyle = color;
     roundRect(ctx, cx, y, w, 19, 9); ctx.fill();
@@ -125,17 +127,19 @@ export function drawBattle(ctx, run, ui) {
   ctx.fillStyle = '#fff8ea';
   ctx.fillRect(mx + mw * FIRED_AT / KILN_MAX - 1, 70, 2.5, 14);
 
-  // Hero
-  drawHero(ctx, 215, 292, 1.08, t, { pumping: ui.selected >= 0 });
+  // Hero, large in frame: the eye lands on Mira first, every frame.
+  drawHero(ctx, 215, 300, 1.26, t, { pumping: ui.selected >= 0 });
   ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(30,18,14,.85)';
+  roundRect(ctx, 122, 302, 186, 22, 11); ctx.fill();
   ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 15px Georgia, serif';
-  ctx.fillText('MIRA, KILN-KEEPER', 215, 308);
+  ctx.fillText('MIRA, KILN-KEEPER', 215, 314);
   // Player HP + shell bar
-  ctx.fillStyle = 'rgba(30,18,14,.85)'; roundRect(ctx, 125, 316, 180, 24, 7); ctx.fill();
-  ctx.fillStyle = '#c14424'; roundRect(ctx, 128, 319, 174 * Math.max(0, run.hp / run.maxHp), 18, 5); ctx.fill();
+  ctx.fillStyle = 'rgba(30,18,14,.85)'; roundRect(ctx, 125, 328, 180, 24, 7); ctx.fill();
+  ctx.fillStyle = '#c14424'; roundRect(ctx, 128, 331, 174 * Math.max(0, run.hp / run.maxHp), 18, 5); ctx.fill();
   ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 14.5px Georgia, serif';
-  ctx.fillText(`♥ ${run.hp}/${run.maxHp}${c.player.shell ? `   🛡 Shell ${c.player.shell}` : ''}`, 215, 329);
-  statusChips(ctx, 128, 344, [
+  ctx.fillText(`♥ ${run.hp}/${run.maxHp}${c.player.shell ? `   🛡 Shell ${c.player.shell}` : ''}`, 215, 341);
+  statusChips(ctx, 128, 356, [
     ['Temper', c.player.temper, '#b03a5b'], ['Glaze', c.player.glaze, '#2e5fa3'],
     ['Cracked', c.player.cracked, '#7a3b8f'], ['Soot', c.player.soot, '#4a4a4a'], ['Ember', c.player.ember, '#c14424'],
   ]);
@@ -167,6 +171,8 @@ export function drawBattle(ctx, run, ui) {
     ui.hpPills.push({ x, y: topY - 1, text: hpText });
     drawHpPill(ctx, x, topY - 1, hpText);
     const chipsW = statusChips(ctx, x - bw / 2, topY + 13, [
+      ...(e.affix ? [[AFFIXES[e.affix].label, '', AFFIXES[e.affix].color]] : []),
+      ...(e.phase2 ? [['PHASE 2', '', '#a81f12']] : []),
       ['Glaze', e.glaze, '#2e5fa3'], ['Cracked', e.cracked, '#7a3b8f'],
       ['Soot', e.soot, '#4a4a4a'], ['Ember', e.ember, '#c14424'], ['Temper', e.temper, '#b03a5b'],
     ]);
@@ -228,16 +234,17 @@ export function drawBattle(ctx, run, ui) {
   ctx.fillStyle = 'rgba(243,226,194,.9)'; ctx.font = 'bold 13px Georgia, serif'; ctx.textAlign = 'center';
   ctx.fillText(`TURN ${c.turn}`, 76, 362);
 
-  // Hand of cards, fanned
+  // Hand of cards, fanned and FULLY on screen: every card's text and
+  // key badge inside the frame, nothing clipped at the bottom edge.
   const n = c.hand.length;
-  const cw = 134, ch = 170;
-  const spread = Math.min(122, 700 / Math.max(1, n));
+  const cw = 130, ch = 158;
+  const spread = Math.min(120, 700 / Math.max(1, n));
   const startX = 618 - spread * (n - 1) / 2 - cw / 2;
   ui.cardRects = [];
   c.hand.forEach((inst, i) => {
     const lifted = ui.selected === i || ui.hoverCard === i;
     const x = startX + i * spread;
-    const y = 304 - (lifted ? 42 : 0) + Math.abs(i - (n - 1) / 2) * 4;
+    const y = 310 - (lifted ? 40 : 0) + Math.abs(i - (n - 1) / 2) * 2.5;
     const rot = (i - (n - 1) / 2) * 0.04 * (lifted ? 0.2 : 1);
     const cost = inst.id === 'overfire' ? c.energy : undefined;
     drawCard(ctx, x, y, cw, ch, inst, {
@@ -279,6 +286,25 @@ export function drawBattle(ctx, run, ui) {
     ctx.beginPath(); ctx.arc(fx, fy, 6, 0, 7); ctx.fill();
     ctx.lineWidth = 2.4; ctx.strokeStyle = '#b03a1e';
     ctx.beginPath(); ctx.arc(fx, fy, 6, 0, 7); ctx.stroke();
+    // Predicted damage ribbon on the arc: the decision, priced, before
+    // the click — Glaze Set and LETHAL spelled out.
+    const inst = c.hand[ui.selected];
+    const pred = predictDamage(run, inst, targetSlot.e);
+    if (pred) {
+      const label = `≈${pred.hpDamage} dmg`
+        + (pred.glazeSet ? ' · Glaze Set!' : '')
+        + (pred.lethal ? ' · LETHAL!' : '');
+      ctx.font = 'bold 16px Georgia, serif';
+      const pw = ctx.measureText(label).width + 30;
+      const px = Math.max(pw / 2 + 8, Math.min(W - pw / 2 - 8, (fx + tx) / 2 - 112));
+      const py = Math.min(fy, ty) - 26;
+      ctx.fillStyle = pred.lethal ? 'rgba(140,24,12,.96)' : 'rgba(30,18,14,.94)';
+      roundRect(ctx, px - pw / 2, py - 16, pw, 32, 16); ctx.fill();
+      ctx.lineWidth = 2.4; ctx.strokeStyle = '#ffb03a';
+      roundRect(ctx, px - pw / 2, py - 16, pw, 32, 16); ctx.stroke();
+      ctx.fillStyle = '#fff3c4'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, px, py + 1);
+    }
   }
   drawBannerAndFloaters(ctx, run, ui);
 }
@@ -287,14 +313,17 @@ export function drawBannerAndFloaters(ctx, run, ui) {
   if (run.banner && t - run.bannerAt < 2600) {
     const a = Math.min(1, (2600 - (t - run.bannerAt)) / 500);
     ctx.save(); ctx.globalAlpha = a;
-    ctx.font = 'bold 26px Georgia, serif';
-    const w = ctx.measureText(run.banner).width + 56;
-    ctx.fillStyle = 'rgba(90,36,24,.92)';
-    roundRect(ctx, 500 - w / 2, 116, w, 46, 12); ctx.fill();
+    // Left of the enemy intents, under the Kiln Meter: the announcement
+    // never covers the numbers the player is planning around.
+    ctx.font = 'bold 21px Georgia, serif';
+    const w = ctx.measureText(run.banner).width + 44;
+    const cx = Math.max(w / 2 + 10, Math.min(430, 610 - w / 2));
+    ctx.fillStyle = 'rgba(90,36,24,.94)';
+    roundRect(ctx, cx - w / 2, 100, w, 40, 12); ctx.fill();
     ctx.lineWidth = 2.6; ctx.strokeStyle = '#ffb03a';
-    roundRect(ctx, 500 - w / 2, 116, w, 46, 12); ctx.stroke();
+    roundRect(ctx, cx - w / 2, 100, w, 40, 12); ctx.stroke();
     ctx.fillStyle = '#fff3c4'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(run.banner, 500, 140);
+    ctx.fillText(run.banner, cx, 121);
     ctx.restore();
   }
   run.floaters = run.floaters.filter((f) => t - f.at < 1500);
