@@ -64,21 +64,77 @@ export function drawMap(ctx, run, ui, viewOnly = false) {
   titleText(ctx, 'THE KILN-CITY — CHOOSE YOUR CHAMBER', 74, 25);
   const reach = new Set(viewOnly ? [] : reachableIds(run));
   const pathSet = new Set(run.path);
-  // Edges
+  const curve = (a, b) => {
+    ctx.beginPath(); ctx.moveTo(a.x, a.y);
+    ctx.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 - 14, b.x, b.y);
+    ctx.stroke();
+  };
+  // Faint possible roads first, so the two roads that matter — the cobalt
+  // road already taken and the gold fork on offer — sit on top of them.
   for (const col of run.map) for (const node of col) {
     const a = mapNodePos(node);
     for (const nid of node.next) {
       const b = mapNodePos(nodeById(run.map, nid));
-      const inked = pathSet.has(node.id) && pathSet.has(nid);
-      ctx.strokeStyle = inked ? '#3a74c4' : reach.has(nid) && (pathSet.has(node.id) || !run.nodeId) ? 'rgba(255,176,58,.85)' : 'rgba(243,226,194,.32)';
-      ctx.lineWidth = inked ? 5 : 2.4;
-      ctx.setLineDash(inked ? [] : [6, 6]);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 - 14, b.x, b.y);
-      ctx.stroke();
+      ctx.strokeStyle = 'rgba(243,226,194,.30)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([5, 6]);
+      curve(a, b);
     }
   }
   ctx.setLineDash([]);
+  // Gold dashed preview: every chamber reachable from here, drawn thick
+  // over a dark underlay so the fork reads even at thumbnail size.
+  if (!viewOnly) {
+    const from = run.nodeId ? mapNodePos(nodeById(run.map, run.nodeId)) : null;
+    for (const nid of reach) {
+      const b = mapNodePos(nodeById(run.map, nid));
+      const a = from || { x: b.x - 92, y: b.y };
+      ctx.strokeStyle = 'rgba(36,22,16,.85)';
+      ctx.lineWidth = 8;
+      ctx.setLineDash([11, 7]);
+      ctx.lineDashOffset = -ui.t / 30;
+      curve(a, b);
+      ctx.strokeStyle = '#ffb03a';
+      ctx.lineWidth = 4.6;
+      curve(a, b);
+    }
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+  }
+  // The inked road: consecutive visited chambers joined by a pale halo,
+  // a thick cobalt stroke and a white stitch down its centre.
+  for (let i = 0; i + 1 < run.path.length; i++) {
+    const a = mapNodePos(nodeById(run.map, run.path[i]));
+    const b = mapNodePos(nodeById(run.map, run.path[i + 1]));
+    ctx.strokeStyle = 'rgba(220,238,255,.92)';
+    ctx.lineWidth = 12;
+    curve(a, b);
+    ctx.strokeStyle = '#2563c9';
+    ctx.lineWidth = 7;
+    curve(a, b);
+    ctx.strokeStyle = 'rgba(255,248,234,.95)';
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([7, 6]);
+    curve(a, b);
+    ctx.setLineDash([]);
+  }
+  // Route key on one line, top-left, clear of title and top-row nodes.
+  ctx.fillStyle = 'rgba(30,18,14,.88)';
+  roundRect(ctx, 14, 52, 344, 28, 9); ctx.fill();
+  ctx.lineWidth = 1.8; ctx.strokeStyle = '#8a5a3a';
+  roundRect(ctx, 14, 52, 344, 28, 9); ctx.stroke();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.font = 'bold 13px Georgia, serif';
+  ctx.strokeStyle = '#2563c9'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(26, 66); ctx.lineTo(54, 66); ctx.stroke();
+  ctx.fillStyle = '#dceeff';
+  ctx.fillText('inked road = cleared ✓', 60, 66);
+  ctx.strokeStyle = '#ffb03a'; ctx.lineWidth = 4;
+  ctx.setLineDash([7, 5]);
+  ctx.beginPath(); ctx.moveTo(212, 66); ctx.lineTo(240, 66); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#ffd98a';
+  ctx.fillText('gold = next room', 246, 66);
   const colors = { combat: '#c14424', elite: '#b03a5b', rest: '#3f7d5a', shop: '#d99a26', event: '#7a3b8f', boss: '#a81f12' };
   for (const col of run.map) for (const node of col) {
     const { x, y } = mapNodePos(node);
@@ -86,21 +142,76 @@ export function drawMap(ctx, run, ui, viewOnly = false) {
     const isHere = run.nodeId === node.id;
     const r = node.type === 'boss' ? 36 : 27;
     if (isReach) {
-      ctx.fillStyle = `rgba(255,176,58,${0.35 + 0.25 * Math.sin(ui.t / 220)})`;
-      ctx.beginPath(); ctx.arc(x, y, r + 11 + Math.sin(ui.t / 220) * 3, 0, 7); ctx.fill();
+      // Strong gold halo + ring: reachable rooms must glow, not whisper.
+      const pulse = 0.5 + 0.5 * Math.sin(ui.t / 220);
+      ctx.fillStyle = `rgba(255,176,58,${0.42 + 0.28 * pulse})`;
+      ctx.beginPath(); ctx.arc(x, y, r + 13 + pulse * 4, 0, 7); ctx.fill();
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = '#ffd98a';
+      ctx.beginPath(); ctx.arc(x, y, r + 6, 0, 7); ctx.stroke();
     }
-    ctx.fillStyle = node.done && !isHere ? '#5a4636' : colors[node.type];
+    // Cleared chambers are filled cobalt to match the inked road.
+    ctx.fillStyle = node.done && !isHere ? '#2e5fa3' : colors[node.type];
     ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
-    ctx.lineWidth = isHere ? 4.5 : 2.6;
+    ctx.lineWidth = isHere ? 5 : isReach ? 3.6 : 2.6;
     ctx.strokeStyle = isHere ? '#fff3c4' : isReach ? '#ffb03a' : '#e8dcc3';
     ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
     ctx.fillStyle = '#fff8ea'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `bold ${node.type === 'boss' ? 30 : 23}px Georgia, serif`;
     ctx.fillText(node.done && !isHere ? '✓' : ROOM_ICON[node.type], x, y + 1);
+    if (node.done && !isHere) {
+      // Cobalt check badge on the rim, legible when the frame shrinks.
+      ctx.fillStyle = '#dceeff';
+      ctx.beginPath(); ctx.arc(x + r - 3, y - r + 3, 10, 0, 7); ctx.fill();
+      ctx.lineWidth = 2.2; ctx.strokeStyle = '#2563c9';
+      ctx.beginPath(); ctx.arc(x + r - 3, y - r + 3, 10, 0, 7); ctx.stroke();
+      ctx.fillStyle = '#1d4e9e'; ctx.font = 'bold 13px Georgia, serif';
+      ctx.fillText('✓', x + r - 3, y - r + 4);
+    }
+    // Room name on a dark pill so labels survive over the kiln arches.
+    const label = (isReach ? 'NEXT ▸ ' : '') + (node.type === 'boss' ? 'FIRST KILN' : ROOM_NAME[node.type]);
     ctx.font = 'bold 11.5px Georgia, serif';
-    ctx.fillStyle = isReach ? '#ffd98a' : 'rgba(243,226,194,.85)';
-    ctx.fillText(node.type === 'boss' ? 'FIRST KILN' : ROOM_NAME[node.type], x, y + r + 13);
+    const lw = ctx.measureText(label).width + 14;
+    ctx.fillStyle = isReach ? 'rgba(90,52,10,.92)' : 'rgba(30,18,14,.82)';
+    roundRect(ctx, x - lw / 2, y + r + 4, lw, 18, 9); ctx.fill();
+    if (isReach) {
+      ctx.lineWidth = 1.8; ctx.strokeStyle = '#ffb03a';
+      roundRect(ctx, x - lw / 2, y + r + 4, lw, 18, 9); ctx.stroke();
+    }
+    ctx.fillStyle = isReach ? '#ffd98a' : 'rgba(243,226,194,.92)';
+    ctx.fillText(label, x, y + r + 13);
+    // Tags sit above the node, except on the top row where they would
+    // collide with the title — there they drop below the name pill.
+    const tagY = y < 150 ? y + r + 26 : y - r - 26;
+    if (isHere) {
+      ctx.font = 'bold 11px Georgia, serif';
+      const yw = ctx.measureText('YOU ARE HERE').width + 16;
+      ctx.fillStyle = '#2563c9';
+      roundRect(ctx, x - yw / 2, tagY, yw, 19, 9); ctx.fill();
+      ctx.lineWidth = 1.8; ctx.strokeStyle = '#dceeff';
+      roundRect(ctx, x - yw / 2, tagY, yw, 19, 9); ctx.stroke();
+      ctx.fillStyle = '#fff8ea';
+      ctx.fillText('YOU ARE HERE', x, tagY + 10);
+    }
     if (isReach) ui.regions.push({ x: x - r, y: y - r, w: r * 2, h: r * 2, action: 'node', idx: node.id });
+  }
+  // Boss callout: the map must say, in words, that the run ends there.
+  {
+    const boss = nodeById(run.map, 'boss');
+    const bp = mapNodePos(boss);
+    // Shifted right of the boss axis so it clears the last column's labels.
+    const cx = bp.x + 10;
+    ctx.strokeStyle = '#ffb03a'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(bp.x, bp.y + 52); ctx.lineTo(cx, bp.y + 60); ctx.stroke();
+    ctx.fillStyle = 'rgba(120,24,14,.96)';
+    roundRect(ctx, cx - 84, bp.y + 60, 168, 44, 10); ctx.fill();
+    ctx.lineWidth = 2.6; ctx.strokeStyle = '#ffb03a';
+    roundRect(ctx, cx - 84, bp.y + 60, 168, 44, 10); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff3c4'; ctx.font = 'bold 13.5px Georgia, serif';
+    ctx.fillText('♛ BOSS: THE FIRST KILN', cx, bp.y + 75, 160);
+    ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 12px Georgia, serif';
+    ctx.fillText('the run ends here — win or death', cx, bp.y + 93, 160);
   }
   // Legend + side panel
   panel(ctx, 982, 96, 282, 330);

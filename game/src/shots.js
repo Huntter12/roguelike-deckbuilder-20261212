@@ -12,8 +12,12 @@ function growDeck(run) {
   );
 }
 function walkTo(run, cols) {
+  // Walk a real forked route through the middle chambers, not the top
+  // row: the staged map must show an inked road that actually turns.
+  const picks = [1, 0, 1, 1, 0, 1, 0, 1];
   for (let i = 0; i < cols; i++) {
-    const id = reachableIds(run)[0];
+    const reach = reachableIds(run);
+    const id = reach[Math.min(picks[i], reach.length - 1)];
     const node = nodeById(run.map, id);
     node.done = true;
     run.path.push(id);
@@ -52,7 +56,7 @@ export function stageShot(run, shot, ui) {
     run.hp = 54; run.shards = 142;
     gainCharm(run, 'glazeSpoon'); gainCharm(run, 'shardMagnet');
     run.screen = 'map';
-    run.message = 'The road forks: an elite’s star, a rest-forge’s coals, the shop’s glint…';
+    run.message = 'The road forks in gold: a Strange Event above, Combat below — choose.';
   } else if (shot === 'reward') {
     growDeck(run);
     walkTo(run, 3);

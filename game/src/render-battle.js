@@ -94,6 +94,18 @@ function drawIntent(ctx, e, x, y, t) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(`${icon} ${label}`, x, by + 16);
 }
+// Enemy HP numbers on a dark pill: readable over the red bar, over the
+// clay body, and — redrawn last — over any damage floater crossing it.
+function drawHpPill(ctx, x, y, text) {
+  ctx.font = 'bold 14px Georgia, serif';
+  const w = ctx.measureText(text).width + 22;
+  ctx.fillStyle = 'rgba(24,14,10,.92)';
+  roundRect(ctx, x - w / 2, y - 10, w, 20, 10); ctx.fill();
+  ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(255,243,196,.75)';
+  roundRect(ctx, x - w / 2, y - 10, w, 20, 10); ctx.stroke();
+  ctx.fillStyle = '#fff8ea'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y + 1);
+}
 export function drawBattle(ctx, run, ui) {
   const c = run.combat, t = ui.t;
   drawBackdrop(ctx, W, H, t, isFired(c) ? 0.05 : 0);
@@ -131,20 +143,29 @@ export function drawBattle(ctx, run, ui) {
   // Enemies with intents, HP bars, status chips
   const slots = enemySlots(c);
   ui.enemyRects = [];
+  ui.hpPills = [];
   for (const { e, x, y, s } of slots) {
     const dim = drawEnemy(ctx, e, x, y, s, t);
     const topY = dim.top;
-    ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 15px Georgia, serif'; ctx.textAlign = 'center';
-    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(36,22,16,.8)';
-    ctx.strokeText(e.name.toUpperCase(), x, topY - 62);
-    ctx.fillText(e.name.toUpperCase(), x, topY - 62);
-    drawIntent(ctx, e, x, topY - 54, t);
+    // Name and intent bubble lifted clear of each other and of the HP
+    // bar; the boss clamps below the HUD instead of sliding under it.
+    const nameY = Math.max(59, topY - 78);
+    ctx.font = 'bold 15px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const nameW = ctx.measureText(e.name.toUpperCase()).width + 20;
+    ctx.fillStyle = 'rgba(30,18,14,.85)';
+    roundRect(ctx, x - nameW / 2, nameY - 11, nameW, 22, 11); ctx.fill();
+    ctx.fillStyle = '#fff8ea';
+    ctx.fillText(e.name.toUpperCase(), x, nameY + 1);
+    drawIntent(ctx, e, x, nameY + 13, t);
     const bw = e.type === 'firstKiln' ? 250 : 168;
     ctx.fillStyle = 'rgba(30,18,14,.9)'; roundRect(ctx, x - bw / 2, topY - 12, bw, 21, 6); ctx.fill();
     ctx.fillStyle = e.hp / e.maxHp > 0.35 ? '#c14424' : '#e02a1a';
     roundRect(ctx, x - bw / 2 + 2, topY - 10, (bw - 4) * Math.max(0, e.hp / e.maxHp), 17, 5); ctx.fill();
-    ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 14px Georgia, serif';
-    ctx.fillText(`♥ ${e.hp}/${e.maxHp}${e.shell ? `   🛡 ${e.shell}` : ''}`, x, topY - 1);
+    // HP numbers on a dark backing pill, redrawn after damage floaters
+    // (see drawBannerAndFloaters) so a damage pop can never hide them.
+    const hpText = `♥ ${e.hp}/${e.maxHp}${e.shell ? `   🛡 ${e.shell}` : ''}`;
+    ui.hpPills.push({ x, y: topY - 1, text: hpText });
+    drawHpPill(ctx, x, topY - 1, hpText);
     const chipsW = statusChips(ctx, x - bw / 2, topY + 13, [
       ['Glaze', e.glaze, '#2e5fa3'], ['Cracked', e.cracked, '#7a3b8f'],
       ['Soot', e.soot, '#4a4a4a'], ['Ember', e.ember, '#c14424'], ['Temper', e.temper, '#b03a5b'],
@@ -232,15 +253,32 @@ export function drawBattle(ctx, run, ui) {
     const targetSlot = slots.find((s2) => c.enemies.indexOf(s2.e) === ui.hoverEnemy) || slots[0];
     const fx = from.x + from.w / 2, fy = from.y - 6;
     const tx = targetSlot.x, ty = targetSlot.y - 86 * targetSlot.s;
-    ctx.strokeStyle = '#ffb03a'; ctx.lineWidth = 4.5; ctx.setLineDash([10, 7]);
-    ctx.lineDashOffset = -t / 28;
-    ctx.beginPath();
-    ctx.moveTo(fx, fy);
-    ctx.quadraticCurveTo((fx + tx) / 2, Math.min(fy, ty) - 90, tx, ty);
-    ctx.stroke();
+    // Thick gold targeting arrow over a dark underlay, dashes marching
+    // toward the foe so the chosen target reads at a glance.
+    const arc = () => {
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.quadraticCurveTo((fx + tx) / 2, Math.min(fy, ty) - 90, tx, ty);
+      ctx.stroke();
+    };
+    ctx.setLineDash([12, 8]);
+    ctx.lineDashOffset = -t / 24;
+    ctx.strokeStyle = 'rgba(36,22,16,.85)'; ctx.lineWidth = 11;
+    arc();
+    ctx.strokeStyle = '#ffb03a'; ctx.lineWidth = 6.5;
+    arc();
+    ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 2.2;
+    arc();
     ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
     ctx.fillStyle = '#ffb03a';
-    ctx.beginPath(); ctx.moveTo(tx, ty - 4); ctx.lineTo(tx - 11, ty - 24); ctx.lineTo(tx + 11, ty - 24); ctx.closePath(); ctx.fill();
+    ctx.lineWidth = 2.6; ctx.strokeStyle = 'rgba(36,22,16,.9)';
+    ctx.beginPath(); ctx.moveTo(tx, ty - 2); ctx.lineTo(tx - 15, ty - 28); ctx.lineTo(tx + 15, ty - 28); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.arc(fx, fy, 6, 0, 7); ctx.fill();
+    ctx.lineWidth = 2.4; ctx.strokeStyle = '#b03a1e';
+    ctx.beginPath(); ctx.arc(fx, fy, 6, 0, 7); ctx.stroke();
   }
   drawBannerAndFloaters(ctx, run, ui);
 }
@@ -271,5 +309,10 @@ export function drawBannerAndFloaters(ctx, run, ui) {
     ctx.fillStyle = f.color;
     ctx.fillText(f.text, f.x, fy);
     ctx.restore();
+  }
+  // HP pills go back on top: damage pops may cross the bar, but the
+  // numbers a player plans around are never the thing that gets hidden.
+  if (run.screen === 'battle' && ui.hpPills) {
+    for (const pill of ui.hpPills) drawHpPill(ctx, pill.x, pill.y, pill.text);
   }
 }
