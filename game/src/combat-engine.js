@@ -1,0 +1,355 @@
+// Combat engine: draw 5, spend Heat (energy) on cards, telegraphed enemy
+// intents resolve, glaze sets, kiln overheats. Pure logic, no DOM, so the
+// headless auto-player can simulate whole runs for balance checks.
+import { CARDS, cardDef, REWARD_POOL, CHARMS, VIALS } from './cards-catalog.js';
+import { ENEMIES, encounterFor } from './enemy-intents.js';
+import { nodeById } from './room-map.js';
+import { stokeKiln, isFired, spendFired, GLAZE_SET_DMG } from './kiln-heat.js';
+import { clamp } from './seeded-random.js';
+
+export function makeEnemy(run, type, floor) {
+  const base = ENEMIES[type];
+  const hp = Math.round(base.hp * (1 + floor * 0.035));
+  return {
+    type, name: base.name, shape: base.shape, body: base.body, glazeColor: base.glaze,
+    hp, maxHp: hp, shell: 0, cracked: 0, soot: 0, ember: 0, glaze: 0, temper: 0,
+    intentIdx: run.rng.int(0, base.intents.length - 1), intent: null,
+    atkBonus: Math.floor(floor / 3), phase2: false, flashAt: 0, dead: false,
+  };
+}
+function rollIntent(run, e) {
+  const base = ENEMIES[e.type];
+  e.intent = { ...base.intents[e.intentIdx % base.intents.length] };
+  e.intentIdx++;
+  if (e.intent.n && (e.intent.t === 'atk' || e.intent.t === 'multi' || e.intent.t === 'charge'))
+    e.intent.n += e.atkBonus + e.temper;
+}
+export function startCombat(run, kind, floor) {
+  const types = encounterFor(run.rng, floor, kind);
+  const combat = {
+    kind, floor, turn: 1, energy: 3, maxEnergy: 3, kiln: 2,
+    enemies: types.map((t) => makeEnemy(run, t, floor)),
+    drawPile: run.rng.shuffle(run.deck.map((c) => ({ ...c }))),
+    hand: [], discard: [], exhaustPile: [],
+    player: { shell: run.charms.includes('warmBricks') ? 6 : 0, temper: 0, soot: 0, cracked: 0, ember: 0, glaze: 0 },
+    powers: {}, over: false,
+  };
+  run.combat = combat;
+  run.screen = 'battle';
+  for (const e of combat.enemies) rollIntent(run, e);
+  drawCards(run, 5 + (run.charms.includes('spareBellows') ? 1 : 0));
+  run.banner = kind === 'boss' ? 'THE FIRST KILN AWAKENS' : kind === 'elite' ? 'ELITE — ' + combat.enemies[0].name : 'Chamber ' + (floor + 1);
+  return combat;
+}
+export function drawCards(run, n) {
+  const c = run.combat;
+  for (let i = 0; i < n; i++) {
+    if (c.hand.length >= 8) return;
+    if (!c.drawPile.length) {
+      if (!c.discard.length) return;
+      c.drawPile = run.rng.shuffle(c.discard);
+      c.discard = [];
+    }
+    c.hand.push(c.drawPile.pop());
+  }
+}
+export function needsTarget(def) {
+  return !def.aoe && (def.dmg || def.dmgPerX || def.glaze || def.cracked || def.ember || def.soot);
+}
+function hurtEnemy(run, e, raw, events, opts = {}) {
+  let dmg = raw;
+  if (e.cracked > 0) dmg = Math.ceil(dmg * 1.5);
+  const blocked = Math.min(e.shell, dmg);
+  e.shell -= blocked;
+  dmg -= blocked;
+  e.hp -= dmg;
+  e.flashAt = performanceNow();
+  events.push({ t: 'dmg', enemy: e, n: dmg + blocked, blocked });
+  if (e.hp <= 0 && !e.dead) {
+    e.dead = true; e.hp = 0; run.kills++;
+    events.push({ t: 'kill', enemy: e });
+  }
+  if (e.type === 'firstKiln' && !e.phase2 && e.hp > 0 && e.hp <= e.maxHp / 2) {
+    e.phase2 = true; e.temper += 3; e.shell += 15;
+    events.push({ t: 'banner', text: 'THE KILN CRACKS OPEN — IT BURNS HOTTER!' });
+  }
+  return dmg;
+}
+function hurtPlayer(run, raw, events) {
+  const c = run.combat;
+  let dmg = raw;
+  if (c.player.cracked > 0) dmg = Math.ceil(dmg * 1.5);
+  const blocked = Math.min(c.player.shell, dmg);
+  c.player.shell -= blocked;
+  dmg -= blocked;
+  run.hp -= dmg;
+  if (dmg > 0) run.shake = Math.min(10, 3 + dmg * 0.4);
+  events.push({ t: 'hurtPlayer', n: dmg, blocked });
+  if (run.hp <= 0) { run.hp = 0; run.screen = 'death'; c.over = true; }
+}
+const performanceNow = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+
+export function playCard(run, handIdx, targetIdx = 0) {
+  const c = run.combat;
+  const events = [];
+  if (!c || c.over || run.screen !== 'battle') return events;
+  const inst = c.hand[handIdx];
+  if (!inst) return events;
+  const def = cardDef(inst);
+  const cost = def.cost === 'X' ? c.energy : def.cost;
+  if (cost > c.energy || (def.cost === 'X' && c.energy === 0)) { events.push({ t: 'denied' }); return events; }
+  const alive = c.enemies.filter((e) => !e.dead);
+  let target = c.enemies[targetIdx];
+  if (needsTarget(def) && (!target || target.dead)) target = alive[0];
+  const fired = spendFired(c);
+  c.energy -= cost;
+  c.hand.splice(handIdx, 1);
+  run.cardsPlayed++;
+  const mult = fired ? 1.5 : 1;
+  if (fired) events.push({ t: 'banner', text: 'FIRED! ' + def.name });
+  const targets = def.aoe ? alive : (needsTarget(def) ? [target] : []);
+  for (const e of targets) {
+    if (!e || e.dead) continue;
+    // Glaze Set: fire damage on a glazed foe sets the glaze.
+    if (def.kind === 'fire' && (def.dmg || def.dmgPerX) && e.glaze > 0) {
+      const bonus = GLAZE_SET_DMG + e.glaze * 2;
+      e.glaze = 0;
+      run.glazeSets++;
+      const shellGain = 6 + (run.charms.includes('glazeSpoon') ? 4 : 0);
+      c.player.shell += shellGain;
+      events.push({ t: 'banner', text: `GLAZE SET! +${bonus} dmg, +${shellGain} Shell` });
+      events.push({ t: 'glazeSet', enemy: e });
+      hurtEnemy(run, e, bonus, events);
+    }
+    const hits = def.hits || 1;
+    for (let h = 0; h < hits && !e.dead; h++) {
+      let dmg = def.dmgPerX ? def.dmgPerX * cost : (def.dmg || 0);
+      if (dmg) {
+        dmg += c.player.temper;
+        if (c.player.soot > 0) dmg = Math.ceil(dmg * 0.75);
+        dmg = Math.ceil(dmg * mult);
+        hurtEnemy(run, e, dmg, events);
+      }
+    }
+    if (def.glaze) e.glaze += def.glaze;
+    if (def.cracked) e.cracked += def.cracked;
+    if (def.ember) e.ember += def.ember;
+    if (def.soot) e.soot += def.soot;
+  }
+  if (def.shell) c.player.shell += Math.ceil(def.shell * mult);
+  if (def.mirror) c.player.shell += 3 * c.enemies.filter((e) => !e.dead && e.glaze > 0).length;
+  if (def.glazeSelf) c.player.glaze += def.glazeSelf;
+  if (def.temper) c.player.temper += def.temper;
+  if (def.power) c.powers[def.power] = true;
+  if (def.energy) c.energy += def.energy;
+  if (def.heal) run.hp = clamp(run.hp + def.heal, 0, run.maxHp);
+  if (def.cool) c.kiln = Math.max(0, c.kiln - def.cool);
+  if (def.kiln) stokeKiln(c, def.kiln, events);
+  if (def.cost === 'X') stokeKiln(c, cost, events);
+  if (def.draw) drawCards(run, def.draw);
+  (def.exhaust ? c.exhaustPile : c.discard).push(inst);
+  events.push({ t: 'played', def });
+  checkCombatEnd(run, events);
+  return events;
+}
+
+export function useVial(run, idx) {
+  const c = run.combat;
+  const events = [];
+  const id = run.vials[idx];
+  if (!id || !c || run.screen !== 'battle') return events;
+  run.vials.splice(idx, 1);
+  if (id === 'fluxHeal') run.hp = clamp(run.hp + 14, 0, run.maxHp);
+  if (id === 'fluxHeat') { c.energy += 2; drawCards(run, 1); }
+  if (id === 'fluxBlast') for (const e of c.enemies.filter((x) => !x.dead)) hurtEnemy(run, e, 10, events);
+  events.push({ t: 'banner', text: VIALS[id].name + ' used' });
+  checkCombatEnd(run, events);
+  return events;
+}
+
+function checkCombatEnd(run, events) {
+  const c = run.combat;
+  if (!c || c.over) return;
+  if (run.hp <= 0) { run.screen = 'death'; c.over = true; return; }
+  if (c.enemies.every((e) => e.dead)) {
+    c.over = true;
+    if (c.kind === 'boss') { run.screen = 'victory'; events.push({ t: 'banner', text: 'THE CITY COOLS. YOU WIN!' }); return; }
+    let shards = run.rng.int(18, 30) + c.floor * 3 + (c.kind === 'elite' ? 45 : 0);
+    if (run.charms.includes('shardMagnet')) shards = Math.round(shards * 1.4);
+    run.shards += shards;
+    const choices = [];
+    while (choices.length < 3) {
+      const roll = run.rng.next();
+      const pool = REWARD_POOL.filter((id) => roll < 0.12 ? CARDS[id].rarity === 'rare' : roll < 0.45 ? CARDS[id].rarity === 'uncommon' : CARDS[id].rarity === 'common');
+      const id = run.rng.pick(pool.length ? pool : REWARD_POOL);
+      if (!choices.includes(id)) choices.push(id);
+    }
+    let charm = null;
+    if (c.kind === 'elite') {
+      const owned = new Set(run.charms);
+      const avail = Object.keys(CHARMS).filter((id) => !owned.has(id));
+      if (avail.length) { charm = run.rng.pick(avail); gainCharm(run, charm); }
+      run.hp = clamp(run.hp + 8, 0, run.maxHp);
+    }
+    if (run.rng.chance(0.35) && run.vials.length < 3) run.vials.push(run.rng.pick(Object.keys(VIALS)));
+    run.reward = { choices, shards, charm };
+    run.screen = 'reward';
+  }
+}
+export function gainCharm(run, id) {
+  if (run.charms.includes(id)) return;
+  run.charms.push(id);
+  if (id === 'thickApron') { run.maxHp += 10; run.hp += 10; }
+}
+export function chooseReward(run, idx) {
+  if (idx >= 0 && run.reward) run.deck.push({ id: run.reward.choices[idx], up: false });
+  else run.shards += 12;
+  run.reward = null;
+  run.screen = 'map';
+}
+
+export function endTurn(run) {
+  const c = run.combat;
+  const events = [];
+  if (!c || c.over || run.screen !== 'battle') return events;
+  c.discard.push(...c.hand);
+  c.hand = [];
+  // Ember burns the foes, then intents resolve.
+  for (const e of c.enemies) {
+    if (e.dead) continue;
+    if (e.ember > 0) { hurtEnemy(run, e, e.ember, events); e.ember = Math.max(0, e.ember - 1); }
+  }
+  if (c.enemies.every((e) => e.dead)) { checkCombatEnd(run, events); return events; }
+  for (const e of c.enemies) {
+    if (e.dead || run.hp <= 0) continue;
+    const i = e.intent;
+    const atk = (n) => Math.ceil((e.soot > 0 ? n * 0.75 : n));
+    if (i.t === 'atk') hurtPlayer(run, atk(i.n), events);
+    else if (i.t === 'multi') for (let h = 0; h < i.hits; h++) hurtPlayer(run, atk(i.n), events);
+    else if (i.t === 'smash') { hurtPlayer(run, atk(i.n), events); events.push({ t: 'banner', text: e.name + ' SMASHES for ' + i.n + '!' }); }
+    else if (i.t === 'charge') events.push({ t: 'banner', text: e.name + ' is CHARGING ' + i.n + ' — brace!' });
+    else if (i.t === 'shell') e.shell += i.n;
+    else if (i.t === 'soot') c.player.soot += i.n;
+    else if (i.t === 'crack') c.player.cracked += i.n;
+    else if (i.t === 'ember') c.player.ember += i.n;
+    else if (i.t === 'summon' && c.enemies.filter((x) => !x.dead).length < 3) {
+      const s = makeEnemy(run, 'shardling', c.floor);
+      rollIntent(run, s);
+      c.enemies.push(s);
+      events.push({ t: 'banner', text: e.name + ' summons a Shardling!' });
+    }
+    if (i.t === 'charge') e.intent = { t: 'smash', n: i.n };
+    else rollIntent(run, e);
+    e.cracked = Math.max(0, e.cracked - 1);
+    e.soot = Math.max(0, e.soot - 1);
+  }
+  if (run.hp <= 0) { run.screen = 'death'; c.over = true; return events; }
+  // New turn.
+  c.turn++;
+  c.player.shell = 0;
+  if (c.player.ember > 0) { run.hp -= c.player.ember; events.push({ t: 'hurtPlayer', n: c.player.ember }); c.player.ember--; }
+  c.player.cracked = Math.max(0, c.player.cracked - 1);
+  c.player.soot = Math.max(0, c.player.soot - 1);
+  c.maxEnergy = 3 + (c.powers.heart ? 1 : 0);
+  c.energy = c.maxEnergy;
+  if (c.powers.standing) { c.player.shell += 2; stokeKiln(c, 1, events); }
+  if (run.hp <= 0) { run.hp = 0; run.screen = 'death'; c.over = true; return events; }
+  drawCards(run, 5);
+  return events;
+}
+
+// ---- Rooms ---------------------------------------------------------------
+export function enterNode(run, id) {
+  const node = nodeById(run.map, id);
+  if (!node) return;
+  run.nodeId = id;
+  run.path.push(id);
+  run.floor = node.col;
+  node.done = true;
+  if (node.type === 'combat' || node.type === 'elite' || node.type === 'boss') {
+    startCombat(run, node.type, node.col);
+  } else if (node.type === 'rest') {
+    const unup = run.deck.map((c, i) => ({ c, i })).filter((x) => !x.c.up);
+    run.restChoices = run.rng.shuffle(unup).slice(0, 3).map((x) => x.i);
+    run.screen = 'rest';
+  } else if (node.type === 'shop') {
+    const cards = [];
+    while (cards.length < 3) {
+      const id2 = run.rng.pick(REWARD_POOL);
+      if (!cards.some((x) => x.id === id2))
+        cards.push({ id: id2, price: CARDS[id2].rarity === 'rare' ? 110 : CARDS[id2].rarity === 'uncommon' ? 70 : 45, sold: false });
+    }
+    const avail = Object.keys(CHARMS).filter((x) => !run.charms.includes(x));
+    run.shop = { cards, charm: avail.length ? { id: run.rng.pick(avail), price: 120, sold: false } : null,
+      vial: { id: run.rng.pick(Object.keys(VIALS)), price: 35, sold: false }, removePrice: 60, removed: false };
+    run.screen = 'shop';
+  } else if (node.type === 'event') {
+    run.event = run.rng.pick(EVENTS);
+    run.screen = 'event';
+  }
+}
+export const EVENTS = [
+  { title: 'The Cracked Fountain', text: 'Glaze water still runs in a broken fountain. It smells of cobalt and rain.',
+    choices: [
+      { label: 'Drink deep — heal 16', apply: (run) => { run.hp = clamp(run.hp + 16, 0, run.maxHp); return 'Cool and sweet. +16 HP.'; } },
+      { label: 'Bottle it — gain a vial', apply: (run) => { if (run.vials.length < 3) run.vials.push('fluxHeal'); return 'A Flux Vial, stoppered with clay.'; } },
+    ] },
+  { title: 'A Sleeping Golem', text: 'A plate golem dozes over a hoard of kiln shards, snoring puffs of ash.',
+    choices: [
+      { label: 'Sneak shards — +70, risk 8 dmg', apply: (run) => { run.shards += 70; if (run.rng.chance(0.5)) { run.hp -= 8; return 'It swats you! +70 shards, -8 HP.'; } return 'Clean getaway. +70 shards.'; } },
+      { label: 'Leave it be — heal 6', apply: (run) => { run.hp = clamp(run.hp + 6, 0, run.maxHp); return 'You rest in its warm shadow. +6 HP.'; } },
+    ] },
+  { title: 'The Tempering Shrine', text: 'An old kiln shrine. Offer blood, or offer shards, and a card comes out harder.',
+    choices: [
+      { label: 'Offer 10 HP — temper a random card', apply: (run) => { run.hp -= 10; temperRandom(run); return 'The shrine accepts. A card is tempered.'; } },
+      { label: 'Offer 60 shards — temper a random card', apply: (run) => { if (run.shards < 60) return 'Not enough shards.'; run.shards -= 60; temperRandom(run); return 'Coins melt. A card is tempered.'; } },
+    ] },
+  { title: 'Shard Rain', text: 'A chimney bursts overhead, raining hot shards on the street.',
+    choices: [
+      { label: 'Catch them — +50 shards, -6 HP', apply: (run) => { run.shards += 50; run.hp -= 6; return 'Hot! +50 shards, -6 HP.'; } },
+      { label: 'Take cover — nothing happens', apply: () => 'You wait under an arch until it passes.' },
+    ] },
+];
+function temperRandom(run) {
+  const unup = run.deck.filter((c) => !c.up);
+  if (unup.length) run.rng.pick(unup).up = true;
+}
+export function eventChoose(run, idx) {
+  const msg = run.event.choices[idx].apply(run);
+  run.message = msg;
+  if (run.hp <= 0) { run.hp = 0; run.screen = 'death'; return msg; }
+  run.screen = 'map';
+  return msg;
+}
+export function restHeal(run) {
+  let heal = Math.round(run.maxHp * 0.3);
+  if (run.charms.includes('kilnKey')) heal = Math.round(heal * 1.5);
+  run.hp = clamp(run.hp + heal, 0, run.maxHp);
+  run.screen = 'map';
+  return heal;
+}
+export function restTemper(run, deckIdx) {
+  if (run.deck[deckIdx]) run.deck[deckIdx].up = true;
+  run.screen = 'map';
+}
+export function shopBuy(run, what, idx = 0) {
+  const s = run.shop;
+  if (!s) return false;
+  if (what === 'card') {
+    const item = s.cards[idx];
+    if (item.sold || run.shards < item.price) return false;
+    run.shards -= item.price; item.sold = true;
+    run.deck.push({ id: item.id, up: false });
+  } else if (what === 'charm' && s.charm && !s.charm.sold && run.shards >= s.charm.price) {
+    run.shards -= s.charm.price; s.charm.sold = true; gainCharm(run, s.charm.id);
+  } else if (what === 'vial' && !s.vial.sold && run.shards >= s.vial.price && run.vials.length < 3) {
+    run.shards -= s.vial.price; s.vial.sold = true; run.vials.push(s.vial.id);
+  } else if (what === 'remove' && !s.removed && run.shards >= s.removePrice && run.deck.length > 5) {
+    run.shards -= s.removePrice; s.removed = true;
+    let i = run.deck.findIndex((c) => c.id === 'strike' || c.id === 'guard');
+    if (i < 0) i = 0;
+    run.deck.splice(i, 1);
+  } else return false;
+  return true;
+}
+export { isFired };

@@ -1,0 +1,269 @@
+// Room screens: title, the branching chamber map, card rewards, rest-forge,
+// shard shop, strange events, deck view, victory and death. The road taken
+// is inked cobalt; reachable rooms pulse gold.
+import { drawBackdrop, drawHero, drawEnemy } from './kiln-scenery.js';
+import { drawCard, roundRect } from './card-hand.js';
+import { drawHud, drawBannerAndFloaters, W, H } from './render-battle.js';
+import { ROOM_ICON, ROOM_NAME, reachableIds, nodeById } from './room-map.js';
+import { CARDS, CHARMS, VIALS, cardDef } from './cards-catalog.js';
+import { deckCounts } from './run-state.js';
+
+function panel(ctx, x, y, w, h, fill = 'rgba(38,24,18,.92)') {
+  ctx.fillStyle = fill; roundRect(ctx, x, y, w, h, 14); ctx.fill();
+  ctx.lineWidth = 2.4; ctx.strokeStyle = '#c99a5a'; roundRect(ctx, x, y, w, h, 14); ctx.stroke();
+}
+function button(ctx, ui, x, y, w, h, label, action, data = {}, opts = {}) {
+  ctx.fillStyle = opts.disabled ? '#5a4a3a' : ui.hoverAction === action + (data.idx ?? '') ? '#d94f30' : '#b03a1e';
+  roundRect(ctx, x, y, w, h, 11); ctx.fill();
+  ctx.lineWidth = 2.6; ctx.strokeStyle = '#ffb03a'; roundRect(ctx, x, y, w, h, 11); ctx.stroke();
+  ctx.fillStyle = '#fff8ea'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold ${opts.font || 17}px Georgia, serif`;
+  ctx.fillText(label, x + w / 2, y + h / 2 + 1, w - 14);
+  if (!opts.disabled) ui.regions.push({ x, y, w, h, action, ...data });
+}
+function titleText(ctx, text, y, size = 34, color = '#fff3c4') {
+  ctx.fillStyle = color; ctx.font = `bold ${size}px Georgia, serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(36,22,16,.85)';
+  ctx.strokeText(text, 640, y);
+  ctx.fillText(text, 640, y);
+}
+export function drawTitle(ctx, run, ui) {
+  drawBackdrop(ctx, W, H, ui.t);
+  drawHero(ctx, 250, 400, 1.55, ui.t, { pumping: true });
+  const kiln = { type: 'firstKiln', shape: 'kiln', body: '#9c4a2d', glazeColor: '#ffb03a', hp: 155, maxHp: 155, glaze: 0, flashAt: 0 };
+  drawEnemy(ctx, kiln, 1040, 405, 1.35, ui.t);
+  const mug = { type: 'mugBrute', shape: 'mug', body: '#b85c38', glazeColor: '#e8dcc3', hp: 36, maxHp: 36, glaze: 2, flashAt: 0 };
+  drawEnemy(ctx, mug, 830, 400, 0.95, ui.t);
+  titleText(ctx, 'EMBER & INK', 84, 62);
+  titleText(ctx, '— The Furnace Ledger —', 132, 26, '#ffd98a');
+  panel(ctx, 400, 162, 480, 168);
+  ctx.fillStyle = '#f3e2c2'; ctx.font = '16.5px Georgia, serif'; ctx.textAlign = 'center';
+  const lines = [
+    'You are Mira, kiln-keeper. The First Kiln has gone',
+    'rogue and its clay golems march the kiln-city.',
+    'Climb 9 chambers, build your deck card by card,',
+    'coat foes in Glaze, then SET it with fire —',
+    'and shut the First Kiln down before it fires',
+    'the whole city solid.',
+  ];
+  lines.forEach((l, i) => ctx.fillText(l, 640, 192 + i * 23));
+  button(ctx, ui, 520, 352, 240, 58, '▶  START THE CLIMB', 'start', {}, { font: 20 });
+  ctx.fillStyle = 'rgba(243,226,194,.9)'; ctx.font = '13.5px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText('Mouse: click a card, click a foe · Keys 1-8 pick · Enter ends turn · M map · D deck', 640, 438);
+  ctx.fillText('Every run is seeded — same seed, same city. Death ends the run.', 640, 460);
+}
+export function mapNodePos(node) {
+  const x = 84 + node.col * 100;
+  const y = node.rows === 1 ? 252 : 112 + (node.row / (node.rows - 1)) * 268;
+  return { x, y };
+}
+export function drawMap(ctx, run, ui, viewOnly = false) {
+  drawBackdrop(ctx, W, H, ui.t);
+  drawHud(ctx, run, ui);
+  titleText(ctx, 'THE KILN-CITY — CHOOSE YOUR CHAMBER', 74, 25);
+  const reach = new Set(viewOnly ? [] : reachableIds(run));
+  const pathSet = new Set(run.path);
+  // Edges
+  for (const col of run.map) for (const node of col) {
+    const a = mapNodePos(node);
+    for (const nid of node.next) {
+      const b = mapNodePos(nodeById(run.map, nid));
+      const inked = pathSet.has(node.id) && pathSet.has(nid);
+      ctx.strokeStyle = inked ? '#3a74c4' : reach.has(nid) && (pathSet.has(node.id) || !run.nodeId) ? 'rgba(255,176,58,.85)' : 'rgba(243,226,194,.32)';
+      ctx.lineWidth = inked ? 5 : 2.4;
+      ctx.setLineDash(inked ? [] : [6, 6]);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y);
+      ctx.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 - 14, b.x, b.y);
+      ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
+  const colors = { combat: '#c14424', elite: '#b03a5b', rest: '#3f7d5a', shop: '#d99a26', event: '#7a3b8f', boss: '#a81f12' };
+  for (const col of run.map) for (const node of col) {
+    const { x, y } = mapNodePos(node);
+    const isReach = reach.has(node.id);
+    const isHere = run.nodeId === node.id;
+    const r = node.type === 'boss' ? 36 : 27;
+    if (isReach) {
+      ctx.fillStyle = `rgba(255,176,58,${0.35 + 0.25 * Math.sin(ui.t / 220)})`;
+      ctx.beginPath(); ctx.arc(x, y, r + 11 + Math.sin(ui.t / 220) * 3, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = node.done && !isHere ? '#5a4636' : colors[node.type];
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    ctx.lineWidth = isHere ? 4.5 : 2.6;
+    ctx.strokeStyle = isHere ? '#fff3c4' : isReach ? '#ffb03a' : '#e8dcc3';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#fff8ea'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `bold ${node.type === 'boss' ? 30 : 23}px Georgia, serif`;
+    ctx.fillText(node.done && !isHere ? '✓' : ROOM_ICON[node.type], x, y + 1);
+    ctx.font = 'bold 11.5px Georgia, serif';
+    ctx.fillStyle = isReach ? '#ffd98a' : 'rgba(243,226,194,.85)';
+    ctx.fillText(node.type === 'boss' ? 'FIRST KILN' : ROOM_NAME[node.type], x, y + r + 13);
+    if (isReach) ui.regions.push({ x: x - r, y: y - r, w: r * 2, h: r * 2, action: 'node', idx: node.id });
+  }
+  // Legend + side panel
+  panel(ctx, 982, 96, 282, 330);
+  drawHero(ctx, 1046, 238, 0.72, ui.t);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#fff3c4'; ctx.font = 'bold 17px Georgia, serif';
+  ctx.fillText('MIRA', 1108, 128);
+  ctx.font = '14.5px Georgia, serif'; ctx.fillStyle = '#f3e2c2';
+  ctx.fillText(`♥ HP ${run.hp}/${run.maxHp}`, 1108, 154);
+  ctx.fillText(`◆ ${run.shards} shards`, 1108, 178);
+  ctx.fillText(`Deck ${run.deck.length} cards`, 1108, 202);
+  ctx.fillText(`Vials ${run.vials.length}/3`, 1108, 226);
+  ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 14px Georgia, serif';
+  ctx.fillText('CHARMS', 1002, 262);
+  ctx.font = '13px Georgia, serif'; ctx.fillStyle = '#f3e2c2';
+  if (!run.charms.length) ctx.fillText('none yet — elites carry them', 1002, 284);
+  run.charms.slice(0, 4).forEach((id, i) => ctx.fillText('✦ ' + CHARMS[id].name, 1002, 284 + i * 20));
+  ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 14px Georgia, serif';
+  ctx.fillText('LEGEND', 1002, 372);
+  ctx.font = '13px Georgia, serif'; ctx.fillStyle = '#f3e2c2';
+  ctx.fillText('⚔ combat   ★ elite   ♨ rest-forge', 1002, 394);
+  ctx.fillText('◆ shop   ? event   ♛ boss — run ends', 1002, 414);
+  if (run.message) {
+    ctx.font = 'italic 14.5px Georgia, serif';
+    const mw2 = ctx.measureText(run.message).width + 30;
+    ctx.fillStyle = 'rgba(30,18,14,.88)'; roundRect(ctx, 492 - mw2 / 2, 444, mw2, 26, 8); ctx.fill();
+    ctx.fillStyle = '#ffd98a'; ctx.textAlign = 'center';
+    ctx.fillText(run.message, 492, 458);
+  }
+  if (viewOnly) button(ctx, ui, 1086, 432, 160, 40, 'BACK [Esc]', 'closeOverlay');
+}
+function deckPanel(ctx, run, x, y, w, h) {
+  panel(ctx, x, y, w, h);
+  ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 15px Georgia, serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(`YOUR DECK (${run.deck.length})`, x + 16, y + 22);
+  const counts = deckCounts(run);
+  const entries = Object.entries(counts).sort((a, b) => CARDS[a[0].replace('+', '')].name.localeCompare(CARDS[b[0].replace('+', '')].name));
+  ctx.font = '13.5px Georgia, serif'; ctx.fillStyle = '#f3e2c2';
+  const kinds = {};
+  for (const c of run.deck) kinds[CARDS[c.id].kind] = (kinds[CARDS[c.id].kind] || 0) + 1;
+  entries.slice(0, 16).forEach(([id, n], i) => {
+    const col = i >= 8 ? 1 : 0, row = i % 8;
+    ctx.fillText(`${n}× ${CARDS[id.replace('+', '')].name}${id.endsWith('+') ? '+' : ''}`, x + 16 + col * (w / 2), y + 50 + row * 21);
+  });
+  ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 13px Georgia, serif';
+  ctx.fillText(Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join('  ·  '), x + 16, y + h - 42);
+  ctx.fillStyle = 'rgba(243,226,194,.8)'; ctx.font = 'italic 12.5px Georgia, serif';
+  ctx.fillText('Glaze first, then fire: set the glaze.', x + 16, y + h - 18);
+}
+export function drawReward(ctx, run, ui) {
+  drawBackdrop(ctx, W, H, ui.t);
+  drawHud(ctx, run, ui);
+  drawHero(ctx, 130, 392, 1.05, ui.t, { pumping: true });
+  titleText(ctx, 'CHOOSE A GLAZE', 82, 36);
+  ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 17px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText(`Victory!  +${run.reward.shards} shards${run.reward.charm ? '  ·  charm: ' + CHARMS[run.reward.charm].name : ''}  ·  add one card to your deck`, 640, 116);
+  run.reward.choices.forEach((id, i) => {
+    const x = 300 + i * 225, y = 142;
+    const hover = ui.hoverAction === 'reward' + i;
+    drawCard(ctx, x, y - (hover ? 12 : 0), 196, 256, { id, up: false }, { selected: hover });
+    ui.regions.push({ x, y: y - 12, w: 196, h: 268, action: 'reward', idx: i });
+  });
+  deckPanel(ctx, run, 972, 142, 292, 256);
+  button(ctx, ui, 520, 416, 240, 44, 'SKIP  (+12 shards)', 'skipReward');
+}
+export function drawRest(ctx, run, ui) {
+  drawBackdrop(ctx, W, H, ui.t);
+  drawHud(ctx, run, ui);
+  drawHero(ctx, 190, 398, 1.2, ui.t);
+  titleText(ctx, 'REST-FORGE', 82, 36);
+  ctx.fillStyle = '#f3e2c2'; ctx.font = '16.5px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText('A quiet forge. Sleep by the coals, or temper one card in the fire.', 640, 116);
+  const heal = Math.round(run.maxHp * 0.3 * (run.charms.includes('kilnKey') ? 1.5 : 1));
+  button(ctx, ui, 330, 150, 250, 64, `♨ REST — heal ${heal} HP`, 'restHeal', {}, { font: 18 });
+  ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 16px Georgia, serif';
+  ctx.fillText('— or temper a card (upgrade it forever) —', 640, 248);
+  (run.restChoices || []).forEach((deckIdx, i) => {
+    const x = 380 + i * 200, y = 272;
+    drawCard(ctx, x, y, 158, 196, run.deck[deckIdx], {});
+    ui.regions.push({ x, y, w: 158, h: 196, action: 'restTemper', idx: deckIdx });
+  });
+  if (!(run.restChoices || []).length) {
+    ctx.fillStyle = '#f3e2c2'; ctx.font = '15px Georgia, serif';
+    ctx.fillText('Every card is already tempered.', 640, 330);
+  }
+}
+export function drawShop(ctx, run, ui) {
+  drawBackdrop(ctx, W, H, ui.t);
+  drawHud(ctx, run, ui);
+  drawHero(ctx, 118, 398, 0.95, ui.t);
+  titleText(ctx, 'THE SHARD SHOP', 80, 34);
+  ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 16px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText(`“Shards for glaze, keeper.”   You carry ◆ ${run.shards}`, 640, 112);
+  run.shop.cards.forEach((item, i) => {
+    const x = 232 + i * 205, y = 132;
+    drawCard(ctx, x, y, 172, 224, { id: item.id, up: false }, { dim: item.sold || run.shards < item.price });
+    button(ctx, ui, x + 16, y + 234, 140, 40, item.sold ? 'SOLD' : `BUY ◆ ${item.price}`, 'shopCard', { idx: i },
+      { disabled: item.sold || run.shards < item.price, font: 16 });
+  });
+  const sx = 880;
+  panel(ctx, sx, 132, 368, 278);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 16px Georgia, serif';
+  ctx.fillText('ALSO ON THE SHELF', sx + 18, 158);
+  ctx.font = '14.5px Georgia, serif'; ctx.fillStyle = '#f3e2c2';
+  let yy = 190;
+  if (run.shop.charm) {
+    ctx.fillText(`✦ ${CHARMS[run.shop.charm.id].name} — ${CHARMS[run.shop.charm.id].text}`, sx + 18, yy, 250);
+    button(ctx, ui, sx + 262, yy - 17, 88, 36, run.shop.charm.sold ? 'SOLD' : `◆ ${run.shop.charm.price}`, 'shopCharm', {},
+      { disabled: run.shop.charm.sold || run.shards < run.shop.charm.price, font: 15 });
+    yy += 52;
+  }
+  ctx.fillText(`⚗ ${VIALS[run.shop.vial.id].name} — ${VIALS[run.shop.vial.id].text}`, sx + 18, yy, 250);
+  button(ctx, ui, sx + 262, yy - 17, 88, 36, run.shop.vial.sold ? 'SOLD' : `◆ ${run.shop.vial.price}`, 'shopVial', {},
+    { disabled: run.shop.vial.sold || run.shards < run.shop.vial.price || run.vials.length >= 3, font: 15 });
+  yy += 52;
+  ctx.fillText('✂ Thin the deck — remove a starter card', sx + 18, yy, 250);
+  button(ctx, ui, sx + 262, yy - 17, 88, 36, run.shop.removed ? 'DONE' : `◆ ${run.shop.removePrice}`, 'shopRemove', {},
+    { disabled: run.shop.removed || run.shards < run.shop.removePrice, font: 15 });
+  button(ctx, ui, 540, 424, 200, 44, 'LEAVE SHOP →', 'leaveRoom');
+}
+export function drawEvent(ctx, run, ui) {
+  drawBackdrop(ctx, W, H, ui.t);
+  drawHud(ctx, run, ui);
+  drawHero(ctx, 210, 398, 1.15, ui.t);
+  panel(ctx, 400, 96, 640, 300);
+  titleText(ctx, run.event.title.toUpperCase(), 140, 29);
+  ctx.fillStyle = '#f3e2c2'; ctx.font = '17px Georgia, serif'; ctx.textAlign = 'center';
+  const words = run.event.text.split(' ');
+  let line = '', ly = 186;
+  for (const word of words) {
+    if (ctx.measureText(line + ' ' + word).width > 560 && line) { ctx.fillText(line, 720, ly); ly += 25; line = word; }
+    else line = line ? line + ' ' + word : word;
+  }
+  if (line) ctx.fillText(line, 720, ly);
+  run.event.choices.forEach((choice, i) => {
+    button(ctx, ui, 480, 268 + i * 62, 480, 50, choice.label, 'eventChoice', { idx: i }, { font: 16.5 });
+  });
+}
+export function drawDeckOverlay(ctx, run, ui) {
+  ctx.fillStyle = 'rgba(20,12,10,.72)'; ctx.fillRect(0, 0, W, H);
+  deckPanel(ctx, run, 340, 70, 600, 300);
+  ctx.fillStyle = '#f3e2c2'; ctx.font = '14px Georgia, serif'; ctx.textAlign = 'center';
+  const kinds = {};
+  for (const c of run.deck) kinds[cardDef(c).kind] = (kinds[cardDef(c).kind] || 0) + 1;
+  ctx.fillText(Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join('  ·  '), 640, 398);
+  button(ctx, ui, 560, 416, 160, 42, 'BACK [Esc]', 'closeOverlay');
+}
+export function drawEnd(ctx, run, ui, won) {
+  drawBackdrop(ctx, W, H, ui.t, won ? 0.04 : 0);
+  drawHero(ctx, 300, 402, 1.4, ui.t, { pumping: won });
+  if (won) {
+    const kiln = { type: 'firstKiln', shape: 'kiln', body: '#7a4630', glazeColor: '#2e5fa3', hp: 0, maxHp: 155, glaze: 3, flashAt: 0 };
+    drawEnemy(ctx, kiln, 980, 405, 1.25, ui.t);
+  }
+  titleText(ctx, won ? 'THE CITY COOLS — YOU WIN!' : 'FIRED SOLID…', 96, 44, won ? '#ffd98a' : '#ff8a7a');
+  panel(ctx, 430, 140, 420, 196);
+  ctx.fillStyle = '#f3e2c2'; ctx.font = '17px Georgia, serif'; ctx.textAlign = 'center';
+  const lines = won
+    ? ['The First Kiln sighs, cracks, and goes dark.', 'Glaze sets on the rooftops like morning frost.', '']
+    : ['The kiln-city keeps another statue.', 'Mira’s ledger closes at chamber ' + (run.floor + 1) + '.', ''];
+  lines.forEach((l, i) => ctx.fillText(l, 640, 178 + i * 25));
+  ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 16.5px Georgia, serif';
+  ctx.fillText(`Chambers ${run.path.length}/9 · Golems felled ${run.kills} · Cards played ${run.cardsPlayed}`, 640, 268);
+  ctx.fillText(`Glaze Sets ${run.glazeSets} · Deck ${run.deck.length} cards · ◆ ${run.shards}`, 640, 296);
+  button(ctx, ui, 520, 366, 240, 56, '↻  NEW RUN', 'restart', {}, { font: 19 });
+}
+export { drawBannerAndFloaters };

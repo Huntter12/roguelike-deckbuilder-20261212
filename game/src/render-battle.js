@@ -1,0 +1,275 @@
+// Battle rendering: hero and golems large, intent bubbles readable at a
+// glance, a fanned hand of legible cards, the Heat orb and Kiln Meter,
+// deck/discard piles — the whole decision drawn on one frame.
+import { drawBackdrop, drawHero, drawEnemy } from './kiln-scenery.js';
+import { drawCard, roundRect } from './card-hand.js';
+import { INTENT_LABEL } from './enemy-intents.js';
+import { CHARMS, VIALS } from './cards-catalog.js';
+import { isFired, KILN_MAX, FIRED_AT } from './kiln-heat.js';
+
+export const W = 1280, H = 480;
+export function enemySlots(combat) {
+  const alive = combat.enemies.filter((e) => !e.dead);
+  const boss = alive.some((e) => e.type === 'firstKiln');
+  return alive.map((e, i) => {
+    if (e.type === 'firstKiln') return { e, x: 925, y: 292, s: 1.12 };
+    if (boss) return { e, x: 560, y: 292, s: 0.95 };
+    const xs = alive.length === 1 ? [880] : alive.length === 2 ? [745, 1005] : [655, 870, 1080];
+    return { e, x: xs[i], y: 292, s: e.type === 'bisqueMatron' ? 1.12 : e.type === 'shardling' ? 0.85 : 1.0 };
+  });
+}
+function statusChips(ctx, x, y, list) {
+  let cx = x;
+  ctx.font = 'bold 11.5px Georgia, serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for (const [label, n, color] of list) {
+    if (!n) continue;
+    const text = `${label} ${n}`;
+    const w = ctx.measureText(text).width + 14;
+    ctx.fillStyle = color;
+    roundRect(ctx, cx, y, w, 19, 9); ctx.fill();
+    ctx.fillStyle = '#fff8ea';
+    ctx.fillText(text, cx + 7, y + 10);
+    cx += w + 5;
+  }
+  return cx;
+}
+export function drawHud(ctx, run, ui) {
+  ctx.fillStyle = 'rgba(30,18,14,.88)';
+  ctx.fillRect(0, 0, W, 46);
+  ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, 46); ctx.lineTo(W, 46); ctx.stroke();
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffb03a';
+  ctx.font = 'bold 19px Georgia, serif';
+  ctx.fillText('EMBER & INK', 16, 24);
+  ctx.font = '13px Georgia, serif'; ctx.fillStyle = '#e8dcc3';
+  ctx.fillText('The Furnace Ledger', 168, 25);
+  // HP bar
+  const hx = 330;
+  ctx.fillStyle = '#4a2a1e'; roundRect(ctx, hx, 12, 190, 22, 6); ctx.fill();
+  ctx.fillStyle = run.hp / run.maxHp > 0.35 ? '#c14424' : '#e02a1a';
+  roundRect(ctx, hx + 2, 14, 186 * Math.max(0, run.hp / run.maxHp), 18, 5); ctx.fill();
+  ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 15px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText(`♥ ${run.hp} / ${run.maxHp}`, hx + 95, 24);
+  ctx.textAlign = 'left'; ctx.font = 'bold 15px Georgia, serif';
+  ctx.fillStyle = '#ffd98a';
+  ctx.fillText(`◆ ${run.shards} shards`, 540, 24);
+  ctx.fillStyle = '#e8dcc3';
+  ctx.fillText(`Chamber ${Math.min(9, run.floor + 1)} / 9`, 672, 24);
+  ctx.fillText(`Deck ${run.deck.length}`, 812, 24);
+  // Charms row
+  let cx = 900;
+  ctx.font = '11px Georgia, serif';
+  for (const id of run.charms.slice(0, 4)) {
+    ctx.fillStyle = '#2e5fa3'; roundRect(ctx, cx, 11, 24, 24, 6); ctx.fill();
+    ctx.fillStyle = '#fff8ea'; ctx.textAlign = 'center'; ctx.font = 'bold 13px Georgia, serif';
+    ctx.fillText(CHARMS[id].name[0], cx + 12, 24);
+    cx += 29;
+  }
+  // Map + deck buttons
+  for (const [label, x, action] of [['MAP [M]', 1046, 'mapView'], ['DECK [D]', 1150, 'deckView']]) {
+    ctx.fillStyle = '#5a3a26'; roundRect(ctx, x, 9, 96, 28, 7); ctx.fill();
+    ctx.strokeStyle = '#c99a5a'; ctx.lineWidth = 1.6; roundRect(ctx, x, 9, 96, 28, 7); ctx.stroke();
+    ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 13.5px Georgia, serif'; ctx.textAlign = 'center';
+    ctx.fillText(label, x + 48, 24);
+    ui.regions.push({ x, y: 9, w: 96, h: 28, action });
+  }
+}
+function drawIntent(ctx, e, x, y, t) {
+  const i = e.intent;
+  const label = i.t === 'smash' ? `SMASH ${i.n}!` : INTENT_LABEL[i.t](i);
+  const danger = i.t === 'charge' || i.t === 'smash';
+  const icon = { atk: '⚔', multi: '⚔', smash: '💥', charge: '⚠', shell: '🛡', soot: '☁', crack: '✦', ember: '♨', summon: '✚' }[i.t] || '?';
+  ctx.font = 'bold 16px Georgia, serif';
+  const w = ctx.measureText(label).width + 46;
+  const bx = x - w / 2, by = y + Math.sin(t / 400 + x) * 2;
+  ctx.fillStyle = danger && Math.sin(t / 160) > 0 ? '#a81f12' : 'rgba(255,248,234,.96)';
+  roundRect(ctx, bx, by, w, 30, 15); ctx.fill();
+  ctx.lineWidth = 2.4; ctx.strokeStyle = danger ? '#ffb03a' : '#8a5a3a';
+  roundRect(ctx, bx, by, w, 30, 15); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 7, by + 29); ctx.lineTo(x + 7, by + 29); ctx.lineTo(x, by + 40); ctx.closePath();
+  ctx.fillStyle = danger && Math.sin(t / 160) > 0 ? '#a81f12' : 'rgba(255,248,234,.96)'; ctx.fill();
+  ctx.fillStyle = danger && Math.sin(t / 160) > 0 ? '#fff8ea' : '#33241a';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(`${icon} ${label}`, x, by + 16);
+}
+export function drawBattle(ctx, run, ui) {
+  const c = run.combat, t = ui.t;
+  drawBackdrop(ctx, W, H, t, isFired(c) ? 0.05 : 0);
+  drawHud(ctx, run, ui);
+  // Kiln Meter under the HUD
+  const mx = 470, mw = 340;
+  ctx.fillStyle = 'rgba(30,18,14,.85)'; roundRect(ctx, mx - 8, 52, mw + 16, 34, 8); ctx.fill();
+  ctx.fillStyle = '#f3e2c2'; ctx.font = 'bold 12.5px Georgia, serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('KILN METER', mx, 63);
+  ctx.fillStyle = isFired(c) ? '#ffb03a' : '#8a7a63'; ctx.textAlign = 'right';
+  ctx.fillText(isFired(c) ? 'FIRED! next card boosted' : `fire cards stoke it · FIRED at ${FIRED_AT}`, mx + mw, 63);
+  ctx.fillStyle = '#3a2418'; roundRect(ctx, mx, 72, mw, 10, 5); ctx.fill();
+  const grad = ctx.createLinearGradient(mx, 0, mx + mw, 0);
+  grad.addColorStop(0, '#e86a2a'); grad.addColorStop(0.6, '#ffb03a'); grad.addColorStop(0.92, '#e02a1a');
+  ctx.fillStyle = grad;
+  if (c.kiln > 0) { roundRect(ctx, mx, 72, mw * Math.min(1, c.kiln / KILN_MAX), 10, 5); ctx.fill(); }
+  ctx.fillStyle = '#fff8ea';
+  ctx.fillRect(mx + mw * FIRED_AT / KILN_MAX - 1, 70, 2.5, 14);
+
+  // Hero
+  drawHero(ctx, 215, 292, 1.08, t, { pumping: ui.selected >= 0 });
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 15px Georgia, serif';
+  ctx.fillText('MIRA, KILN-KEEPER', 215, 308);
+  // Player HP + shell bar
+  ctx.fillStyle = 'rgba(30,18,14,.85)'; roundRect(ctx, 125, 316, 180, 24, 7); ctx.fill();
+  ctx.fillStyle = '#c14424'; roundRect(ctx, 128, 319, 174 * Math.max(0, run.hp / run.maxHp), 18, 5); ctx.fill();
+  ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 14.5px Georgia, serif';
+  ctx.fillText(`♥ ${run.hp}/${run.maxHp}${c.player.shell ? `   🛡 Shell ${c.player.shell}` : ''}`, 215, 329);
+  statusChips(ctx, 128, 344, [
+    ['Temper', c.player.temper, '#b03a5b'], ['Glaze', c.player.glaze, '#2e5fa3'],
+    ['Cracked', c.player.cracked, '#7a3b8f'], ['Soot', c.player.soot, '#4a4a4a'], ['Ember', c.player.ember, '#c14424'],
+  ]);
+
+  // Enemies with intents, HP bars, status chips
+  const slots = enemySlots(c);
+  ui.enemyRects = [];
+  for (const { e, x, y, s } of slots) {
+    const dim = drawEnemy(ctx, e, x, y, s, t);
+    const topY = dim.top;
+    ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 15px Georgia, serif'; ctx.textAlign = 'center';
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(36,22,16,.8)';
+    ctx.strokeText(e.name.toUpperCase(), x, topY - 62);
+    ctx.fillText(e.name.toUpperCase(), x, topY - 62);
+    drawIntent(ctx, e, x, topY - 54, t);
+    const bw = e.type === 'firstKiln' ? 250 : 168;
+    ctx.fillStyle = 'rgba(30,18,14,.9)'; roundRect(ctx, x - bw / 2, topY - 12, bw, 21, 6); ctx.fill();
+    ctx.fillStyle = e.hp / e.maxHp > 0.35 ? '#c14424' : '#e02a1a';
+    roundRect(ctx, x - bw / 2 + 2, topY - 10, (bw - 4) * Math.max(0, e.hp / e.maxHp), 17, 5); ctx.fill();
+    ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 14px Georgia, serif';
+    ctx.fillText(`♥ ${e.hp}/${e.maxHp}${e.shell ? `   🛡 ${e.shell}` : ''}`, x, topY - 1);
+    const chipsW = statusChips(ctx, x - bw / 2, topY + 13, [
+      ['Glaze', e.glaze, '#2e5fa3'], ['Cracked', e.cracked, '#7a3b8f'],
+      ['Soot', e.soot, '#4a4a4a'], ['Ember', e.ember, '#c14424'], ['Temper', e.temper, '#b03a5b'],
+    ]);
+    const idx = c.enemies.indexOf(e);
+    ui.enemyRects.push({ x: x - 95 * s, y: dim.top, w: 190 * s, h: y - dim.top + 30, idx });
+    ui.regions.push({ x: x - 95 * s, y: dim.top, w: 190 * s, h: y - dim.top + 30, action: 'enemy', idx });
+    if (ui.hoverEnemy === idx && ui.selected >= 0) {
+      ctx.strokeStyle = '#ffb03a'; ctx.lineWidth = 3.5; ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.ellipse(x, y - 70 * s, 102 * s, 88 * s, 0, 0, 7); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // Heat orb (energy)
+  const ox = 76, oy = 418;
+  const og = ctx.createRadialGradient(ox - 12, oy - 14, 6, ox, oy, 46);
+  og.addColorStop(0, '#ffd98a'); og.addColorStop(0.55, '#e86a2a'); og.addColorStop(1, '#9c2f16');
+  ctx.fillStyle = og;
+  ctx.beginPath(); ctx.arc(ox, oy, 44, 0, 7); ctx.fill();
+  ctx.lineWidth = 3.5; ctx.strokeStyle = '#ffb03a'; ctx.stroke();
+  ctx.fillStyle = '#fff8ea'; ctx.textAlign = 'center';
+  ctx.font = 'bold 13px Georgia, serif';
+  ctx.fillText('HEAT', ox, oy - 14);
+  ctx.font = 'bold 27px Georgia, serif';
+  ctx.fillText(`${c.energy}/${c.maxEnergy}`, ox, oy + 13);
+  // Deck + discard piles
+  for (const [label, n, px] of [['DECK', c.drawPile.length, 140], ['DISCARD', c.discard.length, 1006]]) {
+    ctx.fillStyle = '#2e5fa3'; roundRect(ctx, px, 404, 52, 66, 7); ctx.fill();
+    ctx.strokeStyle = '#e8dcc3'; ctx.lineWidth = 2.4; roundRect(ctx, px + 4, 408, 44, 58, 6); ctx.stroke();
+    ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 20px Georgia, serif'; ctx.textAlign = 'center';
+    ctx.fillText(String(n), px + 26, 434);
+    ctx.font = 'bold 10.5px Georgia, serif';
+    ctx.fillText(label, px + 26, 459);
+  }
+  // Vials
+  run.vials.forEach((id, i) => {
+    const vx = 1198, vy = 292 + i * 40;
+    ctx.fillStyle = '#3f7d5a'; roundRect(ctx, vx, vy, 72, 34, 8); ctx.fill();
+    ctx.strokeStyle = '#a8d8b8'; ctx.lineWidth = 1.8; roundRect(ctx, vx, vy, 72, 34, 8); ctx.stroke();
+    ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 11.5px Georgia, serif'; ctx.textAlign = 'center';
+    ctx.fillText('⚗ ' + VIALS[id].name.replace(' Vial', ''), vx + 36, vy + 18);
+    ui.regions.push({ x: vx, y: vy, w: 72, h: 34, action: 'vial', idx: i });
+  });
+  // End turn + incoming
+  const incoming = c.enemies.filter((e) => !e.dead).reduce((sum, e) => {
+    const i = e.intent;
+    const raw = i.t === 'atk' || i.t === 'smash' ? i.n : i.t === 'multi' ? i.n * i.hits : 0;
+    return sum + Math.ceil(e.soot > 0 ? raw * 0.75 : raw);
+  }, 0);
+  const ex = 1086, ey = 392;
+  ctx.fillStyle = ui.hoverAction === 'endTurn' ? '#d94f30' : '#b03a1e';
+  roundRect(ctx, ex, ey, 176, 56, 12); ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = '#ffb03a'; roundRect(ctx, ex, ey, 176, 56, 12); ctx.stroke();
+  ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 21px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText('END TURN ⏎', ex + 88, ey + 24);
+  ctx.font = 'bold 13px Georgia, serif'; ctx.fillStyle = '#ffd98a';
+  ctx.fillText(incoming ? `incoming ⚔ ${incoming}` : 'no attack incoming', ex + 88, ey + 44);
+  ui.regions.push({ x: ex, y: ey, w: 176, h: 56, action: 'endTurn' });
+  ctx.fillStyle = 'rgba(243,226,194,.9)'; ctx.font = 'bold 13px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText(`TURN ${c.turn}`, 76, 362);
+
+  // Hand of cards, fanned
+  const n = c.hand.length;
+  const cw = 134, ch = 170;
+  const spread = Math.min(122, 700 / Math.max(1, n));
+  const startX = 618 - spread * (n - 1) / 2 - cw / 2;
+  ui.cardRects = [];
+  c.hand.forEach((inst, i) => {
+    const lifted = ui.selected === i || ui.hoverCard === i;
+    const x = startX + i * spread;
+    const y = 304 - (lifted ? 42 : 0) + Math.abs(i - (n - 1) / 2) * 4;
+    const rot = (i - (n - 1) / 2) * 0.04 * (lifted ? 0.2 : 1);
+    const cost = inst.id === 'overfire' ? c.energy : undefined;
+    drawCard(ctx, x, y, cw, ch, inst, {
+      rot, selected: ui.selected === i, fired: isFired(c),
+      dim: false, keyLabel: String(i + 1),
+    });
+    ui.cardRects.push({ x, y, w: cw, h: ch, idx: i });
+    ui.regions.push({ x, y, w: cw, h: ch, action: 'card', idx: i });
+  });
+  // Target arrow from selected card to hovered/first foe
+  if (ui.selected >= 0 && ui.cardRects[ui.selected] && slots.length) {
+    const from = ui.cardRects[ui.selected];
+    const targetSlot = slots.find((s2) => c.enemies.indexOf(s2.e) === ui.hoverEnemy) || slots[0];
+    const fx = from.x + from.w / 2, fy = from.y - 6;
+    const tx = targetSlot.x, ty = targetSlot.y - 86 * targetSlot.s;
+    ctx.strokeStyle = '#ffb03a'; ctx.lineWidth = 4.5; ctx.setLineDash([10, 7]);
+    ctx.lineDashOffset = -t / 28;
+    ctx.beginPath();
+    ctx.moveTo(fx, fy);
+    ctx.quadraticCurveTo((fx + tx) / 2, Math.min(fy, ty) - 90, tx, ty);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#ffb03a';
+    ctx.beginPath(); ctx.moveTo(tx, ty - 4); ctx.lineTo(tx - 11, ty - 24); ctx.lineTo(tx + 11, ty - 24); ctx.closePath(); ctx.fill();
+  }
+  drawBannerAndFloaters(ctx, run, ui);
+}
+export function drawBannerAndFloaters(ctx, run, ui) {
+  const t = ui.t;
+  if (run.banner && t - run.bannerAt < 2600) {
+    const a = Math.min(1, (2600 - (t - run.bannerAt)) / 500);
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.font = 'bold 26px Georgia, serif';
+    const w = ctx.measureText(run.banner).width + 56;
+    ctx.fillStyle = 'rgba(90,36,24,.92)';
+    roundRect(ctx, 500 - w / 2, 116, w, 46, 12); ctx.fill();
+    ctx.lineWidth = 2.6; ctx.strokeStyle = '#ffb03a';
+    roundRect(ctx, 500 - w / 2, 116, w, 46, 12); ctx.stroke();
+    ctx.fillStyle = '#fff3c4'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(run.banner, 500, 140);
+    ctx.restore();
+  }
+  run.floaters = run.floaters.filter((f) => t - f.at < 1500);
+  for (const f of run.floaters) {
+    const age = (t - f.at) / 1500;
+    ctx.save(); ctx.globalAlpha = 1 - age * age;
+    ctx.font = `bold ${f.big ? 40 : 30}px Georgia, serif`;
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(36,22,16,.9)';
+    const fy = f.y - age * 56;
+    ctx.strokeText(f.text, f.x, fy);
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x, fy);
+    ctx.restore();
+  }
+}

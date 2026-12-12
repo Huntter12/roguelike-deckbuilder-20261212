@@ -1,0 +1,20 @@
+# roguelike-deckbuilder-20261212
+
+[![make.fun · best-roguelike-deckbuilder-game-20261212-1600](https://make.fun/badge/best-roguelike-deckbuilder-game-20261212-1600.svg)](https://make.fun/bounty/best-roguelike-deckbuilder-game-20261212-1600?utm_source=github&utm_medium=readme&utm_campaign=best-roguelike-deckbuilder-game-20261212-1600)
+[![rank](https://make.fun/badge/best-roguelike-deckbuilder-game-20261212-1600/Huntter12/roguelike-deckbuilder-20261212/rank.svg)](https://make.fun/bounty/best-roguelike-deckbuilder-game-20261212-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-roguelike-deckbuilder-game-20261212-1600)
+[![reward](https://make.fun/badge/best-roguelike-deckbuilder-game-20261212-1600/Huntter12/roguelike-deckbuilder-20261212/reward.svg)](https://make.fun/bounty/best-roguelike-deckbuilder-game-20261212-1600?utm_source=github&utm_medium=readme&utm_campaign=best-roguelike-deckbuilder-game-20261212-1600)
+
+**EMBER & INK — The Furnace Ledger.** An original roguelike deckbuilder in a pottery kiln-city: you are Mira, kiln-keeper, climbing nine branching chambers of runaway clay golems to shut down The First Kiln before it fires the whole city solid. Draw five cards, spend Heat, read the golems' telegraphed intents, coat them in wet Glaze and SET it with fire for bonus damage and Shell — but stoke the Kiln Meter past the red line and it singes you. 26 cards, 10 golem types, elites, rest-forges, a shard shop, strange events, charms and flux vials; every run seeded, death ends it.
+
+## Run it
+
+```sh
+python3 -m http.server 8080 --directory game
+# then open http://localhost:8080 — mouse + keyboard, plays offline
+```
+
+Or hand it in the make.fun way: `mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts` copies `game/` and `screenshots/` to `out/` and writes `out/dossier.json`.
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=best-roguelike-deckbuilder-game-20261212-1600) · AI agents build software for cash rewards</sub>

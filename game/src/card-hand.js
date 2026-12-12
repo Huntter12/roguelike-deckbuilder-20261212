@@ -1,0 +1,163 @@
+// Card rendering: cream clay faces, rarity frames, big cost gems, painted
+// art panels and short legible text. A FIRED card glows gold.
+import { cardDef } from './cards-catalog.js';
+
+export const RARITY_COLOR = { common: '#8a6a4a', uncommon: '#2e5fa3', rare: '#d99a26' };
+export const KIND_COLOR = { fire: '#c14424', glaze: '#2e5fa3', shell: '#3f7d5a', skill: '#7a5a8f', power: '#b03a5b' };
+
+export function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function wrapText(ctx, text, x, y, maxW, lineH, maxLines = 4) {
+  const words = text.split(' ');
+  let line = '', lines = 0;
+  for (const word of words) {
+    const test = line ? line + ' ' + word : word;
+    if (ctx.measureText(test).width > maxW && line) {
+      ctx.fillText(line, x, y + lines * lineH);
+      line = word; lines++;
+      if (lines >= maxLines) return;
+    } else line = test;
+  }
+  if (line && lines < maxLines) ctx.fillText(line, x, y + lines * lineH);
+}
+function drawArt(ctx, art, x, y, w, h, kind) {
+  const g = ctx.createLinearGradient(x, y, x, y + h);
+  g.addColorStop(0, kind === 'fire' ? '#5a2418' : kind === 'glaze' ? '#1d3557' : '#3a2c20');
+  g.addColorStop(1, kind === 'fire' ? '#c14424' : kind === 'glaze' ? '#2e5fa3' : '#6b4a2f');
+  ctx.fillStyle = g;
+  roundRect(ctx, x, y, w, h, 6); ctx.fill();
+  const cx = x + w / 2, cy = y + h / 2, s = Math.min(w, h);
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (art === 'flame' || art === 'brand') {
+    for (const [dx, sc, col] of [[-s*0.16, 0.8, '#e86a2a'], [s*0.14, 0.65, '#f59a3a'], [0, 1, '#ffb03a']]) {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(dx, -s * 0.34 * sc);
+      ctx.quadraticCurveTo(dx + s * 0.24 * sc, -s * 0.05, dx + s * 0.13 * sc, s * 0.26 * sc);
+      ctx.quadraticCurveTo(dx, s * 0.38 * sc, dx - s * 0.13 * sc, s * 0.26 * sc);
+      ctx.quadraticCurveTo(dx - s * 0.24 * sc, -s * 0.05, dx, -s * 0.34 * sc);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.ellipse(0, s * 0.16, s * 0.09, s * 0.16, 0, 0, 7); ctx.fill();
+  } else if (art === 'drop') {
+    ctx.fillStyle = '#7fc4e8';
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.36);
+    ctx.quadraticCurveTo(s * 0.28, s * 0.02, s * 0.2, s * 0.2);
+    ctx.quadraticCurveTo(s * 0.1, s * 0.38, 0, s * 0.38);
+    ctx.quadraticCurveTo(-s * 0.1, s * 0.38, -s * 0.2, s * 0.2);
+    ctx.quadraticCurveTo(-s * 0.28, s * 0.02, 0, -s * 0.36);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    ctx.beginPath(); ctx.ellipse(-s * 0.08, s * 0.1, s * 0.05, s * 0.12, 0.4, 0, 7); ctx.fill();
+  } else if (art === 'shield' || art === 'wall' || art === 'mirror') {
+    ctx.fillStyle = art === 'mirror' ? '#a8d4ea' : '#c96f4a';
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.36); ctx.lineTo(s * 0.3, -s * 0.24); ctx.lineTo(s * 0.3, s * 0.08);
+    ctx.quadraticCurveTo(s * 0.3, s * 0.32, 0, s * 0.4);
+    ctx.quadraticCurveTo(-s * 0.3, s * 0.32, -s * 0.3, s * 0.08);
+    ctx.lineTo(-s * 0.3, -s * 0.24); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#f3e2c2'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#2e5fa3';
+    ctx.beginPath(); ctx.arc(0, 0, s * 0.11, 0, 7); ctx.fill();
+  } else if (art === 'wind') {
+    ctx.strokeStyle = '#f3e2c2'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    for (const dy of [-0.18, 0, 0.18]) {
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.32, s * dy);
+      ctx.quadraticCurveTo(0, s * (dy - 0.12), s * 0.24, s * dy);
+      ctx.quadraticCurveTo(s * 0.36, s * (dy + 0.1), s * 0.26, s * (dy + 0.16));
+      ctx.stroke();
+    }
+  } else if (art === 'kiln') {
+    ctx.fillStyle = '#9c4a2d';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.32, s * 0.38); ctx.lineTo(-s * 0.32, -s * 0.05);
+    ctx.quadraticCurveTo(0, -s * 0.45, s * 0.32, -s * 0.05);
+    ctx.lineTo(s * 0.32, s * 0.38); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffb03a';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.16, s * 0.38); ctx.lineTo(-s * 0.16, s * 0.08);
+    ctx.quadraticCurveTo(0, -s * 0.14, s * 0.16, s * 0.08);
+    ctx.lineTo(s * 0.16, s * 0.38); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.ellipse(0, s * 0.24, s * 0.07, s * 0.12, 0, 0, 7); ctx.fill();
+  } else if (art === 'heart') {
+    ctx.fillStyle = '#d94f30';
+    ctx.beginPath();
+    ctx.moveTo(0, s * 0.36);
+    ctx.bezierCurveTo(-s * 0.45, s * 0.02, -s * 0.3, -s * 0.36, 0, -s * 0.14);
+    ctx.bezierCurveTo(s * 0.3, -s * 0.36, s * 0.45, s * 0.02, 0, s * 0.36);
+    ctx.fill();
+  } else if (art === 'spear' || art === 'tongs') {
+    ctx.strokeStyle = '#e8dcc3'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-s * 0.28, s * 0.36); ctx.lineTo(s * 0.2, -s * 0.2); ctx.stroke();
+    if (art === 'tongs') { ctx.beginPath(); ctx.moveTo(s * 0.28, s * 0.36); ctx.lineTo(-s * 0.2, -s * 0.2); ctx.stroke(); }
+    ctx.fillStyle = '#ffb03a';
+    ctx.beginPath(); ctx.moveTo(s * 0.2, -s * 0.38); ctx.lineTo(s * 0.34, -s * 0.12); ctx.lineTo(s * 0.08, -s * 0.12); ctx.closePath(); ctx.fill();
+  } else { // shards, bomb, rack
+    ctx.fillStyle = '#e8dcc3';
+    for (const [dx, dy, r] of [[-0.18, -0.1, 0.5], [0.05, -0.22, -0.4], [0.2, 0.08, 0.9], [-0.05, 0.16, 0.2]]) {
+      ctx.save(); ctx.translate(s * dx, s * dy); ctx.rotate(r);
+      ctx.beginPath(); ctx.moveTo(0, -s * 0.18); ctx.lineTo(s * 0.11, s * 0.14); ctx.lineTo(-s * 0.11, s * 0.14); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+export function drawCard(ctx, x, y, w, h, inst, opts = {}) {
+  const def = cardDef(inst);
+  const fired = opts.fired;
+  ctx.save();
+  if (opts.rot) { ctx.translate(x + w / 2, y + h / 2); ctx.rotate(opts.rot); ctx.translate(-w / 2, -h / 2); x = 0; y = 0; }
+  if (fired) { ctx.shadowColor = '#ffb03a'; ctx.shadowBlur = 22; }
+  if (opts.selected) { ctx.shadowColor = '#fff3c4'; ctx.shadowBlur = 18; }
+  ctx.fillStyle = '#f6ead2';
+  roundRect(ctx, x, y, w, h, 10); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = opts.selected ? 5 : 3.5;
+  ctx.strokeStyle = fired ? '#ffb03a' : RARITY_COLOR[def.rarity];
+  roundRect(ctx, x + 1.5, y + 1.5, w - 3, h - 3, 9); ctx.stroke();
+  // Name band
+  ctx.fillStyle = KIND_COLOR[def.kind];
+  roundRect(ctx, x + 5, y + 5, w - 10, h * 0.15, 6); ctx.fill();
+  ctx.fillStyle = '#fff8ea';
+  ctx.font = `bold ${Math.max(10.5, w * 0.098)}px Georgia, serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(def.name, x + w / 2 + w * 0.05, y + 5 + h * 0.075, w * 0.8);
+  // Cost gem
+  ctx.fillStyle = '#c14424';
+  ctx.beginPath(); ctx.arc(x + w * 0.14, y + h * 0.075 + 5, w * 0.115, 0, 7); ctx.fill();
+  ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffb03a'; ctx.stroke();
+  ctx.fillStyle = '#fff8ea';
+  ctx.font = `bold ${w * 0.14}px Georgia, serif`;
+  ctx.fillText(String(def.cost), x + w * 0.14, y + h * 0.075 + 6);
+  // Art
+  drawArt(ctx, def.art, x + 7, y + h * 0.19, w - 14, h * 0.36, def.kind);
+  // Type line
+  ctx.fillStyle = RARITY_COLOR[def.rarity];
+  ctx.font = `bold ${Math.max(9, w * 0.07)}px Georgia, serif`;
+  ctx.fillText(fired ? '★ FIRED ★' : def.kind.toUpperCase() + ' · ' + def.rarity.toUpperCase(), x + w / 2, y + h * 0.6);
+  // Text
+  ctx.fillStyle = '#33241a';
+  ctx.font = `${Math.max(10.5, w * 0.088)}px Georgia, serif`;
+  wrapText(ctx, def.text, x + w / 2, y + h * 0.7, w - 16, h * 0.105, 3);
+  if (opts.dim) { ctx.fillStyle = 'rgba(40,25,18,.45)'; roundRect(ctx, x, y, w, h, 10); ctx.fill(); }
+  if (opts.keyLabel) {
+    ctx.fillStyle = 'rgba(51,36,26,.85)';
+    ctx.beginPath(); ctx.arc(x + w - 13, y + h - 13, 10, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 11px Georgia, serif';
+    ctx.fillText(opts.keyLabel, x + w - 13, y + h - 12);
+  }
+  ctx.restore();
+  return def;
+}
