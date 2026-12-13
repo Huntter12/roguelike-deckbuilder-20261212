@@ -30,9 +30,9 @@ function titleText(ctx, text, y, size = 34, color = '#fff3c4') {
 }
 export function drawTitle(ctx, run, ui) {
   drawBackdrop(ctx, W, H, ui.t);
-  drawHero(ctx, 240, 408, 1.7, ui.t, { pumping: true });
+  drawHero(ctx, 235, 412, 1.85, ui.t, { pumping: true });
   const kiln = { type: 'firstKiln', shape: 'kiln', body: '#9c4a2d', glazeColor: '#ffb03a', hp: 155, maxHp: 155, glaze: 0, flashAt: 0, phase2: true };
-  drawEnemy(ctx, kiln, 1050, 410, 1.45, ui.t);
+  drawEnemy(ctx, kiln, 1055, 414, 1.62, ui.t);
   const mug = { type: 'mugBrute', shape: 'mug', body: '#b85c38', glazeColor: '#e8dcc3', hp: 36, maxHp: 36, glaze: 2, flashAt: 0, affix: 'armored' };
   drawEnemy(ctx, mug, 825, 405, 1.05, ui.t);
   titleText(ctx, 'EMBER & INK', 84, 62);
@@ -43,14 +43,15 @@ export function drawTitle(ctx, run, ui) {
     'You are Mira, kiln-keeper. The First Kiln has gone',
     'rogue and its clay golems march the kiln-city.',
     'Climb 9 chambers, build your deck card by card,',
-    'coat foes in Glaze, then SET it with fire —',
-    'and shut the First Kiln down before it fires',
+    'coat foes in Glaze, then SET it with fire.',
+    'Flip your Ledger Stance (Q): Glaze page coats',
+    'deeper, Fire page hits harder — shut the Kiln',
     'the whole city solid.',
   ];
   lines.forEach((l, i) => ctx.fillText(l, 640, 192 + i * 23));
   button(ctx, ui, 520, 352, 240, 58, '▶  START THE CLIMB', 'start', {}, { font: 20 });
   ctx.fillStyle = 'rgba(243,226,194,.9)'; ctx.font = '13.5px Georgia, serif'; ctx.textAlign = 'center';
-  ctx.fillText('Mouse: click a card, click a foe · Keys 1-8 pick · Enter ends turn · M map · D deck', 640, 438);
+  ctx.fillText('Mouse: click a card, click a foe · Keys 1-8 pick · Q flips stance · Enter ends turn · M map · D deck', 640, 438);
   ctx.fillText('Every run is seeded — same seed, same city. Death ends the run.', 640, 460);
 }
 export function mapNodePos(node) {
@@ -232,10 +233,12 @@ export function drawMap(ctx, run, ui, viewOnly = false) {
   ctx.fillStyle = '#a8d8b8'; ctx.font = 'bold 12.5px Georgia, serif';
   ctx.fillText(syn.length ? '✦ SYNERGY: ' + syn.map((s) => s.name).join(' · ') : 'charm pairs wake synergies', 1002, 348, 248);
   ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 14px Georgia, serif';
-  ctx.fillText('LEGEND', 1002, 372);
+  ctx.fillText('LEGEND', 1002, 362);
   ctx.font = '13px Georgia, serif'; ctx.fillStyle = '#f3e2c2';
-  ctx.fillText('⚔ combat   ★ elite   ♨ rest-forge', 1002, 394);
-  ctx.fillText('◆ shop   ? event   ♛ boss — run ends', 1002, 414);
+  ctx.fillText('⚔ combat   ★ elite   ♨ rest-forge', 1002, 382);
+  ctx.fillText('◆ shop   ? event   ♛ boss — run ends', 1002, 400);
+  ctx.fillStyle = '#7fc4e8'; ctx.font = 'bold 12.5px Georgia, serif';
+  ctx.fillText('💧/♨ Q flips Ledger Stance in battle', 1002, 417, 248);
   if (run.message) {
     ctx.font = 'italic 14.5px Georgia, serif';
     const mw2 = ctx.measureText(run.message).width + 30;
@@ -279,7 +282,7 @@ function deckPanel(ctx, run, x, y, w, h) {
 export function drawReward(ctx, run, ui) {
   drawBackdrop(ctx, W, H, ui.t);
   drawHud(ctx, run, ui);
-  drawHero(ctx, 130, 392, 1.05, ui.t, { pumping: true });
+  drawHero(ctx, 128, 400, 1.22, ui.t, { pumping: true });
   titleText(ctx, 'CHOOSE A GLAZE', 82, 36);
   ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 17px Georgia, serif'; ctx.textAlign = 'center';
   const charmSyn = run.reward.charm ? synergyWith(run, run.reward.charm) : null;

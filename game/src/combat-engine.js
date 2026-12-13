@@ -9,12 +9,14 @@ import { clamp } from './seeded-random.js';
 
 export function makeEnemy(run, type, floor, affix = null) {
   const base = ENEMIES[type];
-  const hp = Math.round(base.hp * (1 + floor * 0.035));
+  // Deeper chambers fire harder clay: with Ledger Stances in Mira's
+  // hands, golem HP and attack scale up faster than they used to.
+  const hp = Math.round(base.hp * (1 + floor * 0.055));
   const e = {
     type, name: base.name, shape: base.shape, body: base.body, glazeColor: base.glaze,
     hp, maxHp: hp, shell: 0, cracked: 0, soot: 0, ember: 0, glaze: 0, temper: 0,
     intentIdx: run.rng.int(0, base.intents.length - 1), intent: null,
-    atkBonus: Math.floor(floor / 3), phase2: false, flashAt: 0, dead: false,
+    atkBonus: Math.floor((floor + 1) / 3), phase2: false, flashAt: 0, dead: false,
     affix, elite: !!base.elite, boss: !!base.boss,
   };
   if (affix === 'armored') e.shell = 5 + Math.floor(floor / 3);
@@ -42,6 +44,7 @@ export function startCombat(run, kind, floor) {
   const padded = activeSynergies(run).some((s) => s.name === 'Padded Bellows');
   const combat = {
     kind, floor, turn: 1, energy: 3, maxEnergy: 3, kiln: 2,
+    stance: 'glaze', stanceUsed: false,
     enemies,
     drawPile: run.rng.shuffle(run.deck.map((c) => ({ ...c }))),
     hand: [], discard: [], exhaustPile: [],
@@ -67,6 +70,29 @@ export function drawCards(run, n) {
     }
     c.hand.push(c.drawPile.pop());
   }
+}
+// Ledger Stances: Mira fights from one page of the ledger at a time.
+// GLAZE stance coats deeper (+1 Glaze on glaze cards, +3 Shell on shell
+// cards); FIRE stance hits harder (+2 damage per fire hit) but every fire
+// card stokes the Kiln +1 extra. Flipping the page is free, once per
+// turn — so the flip is a real decision: coat now, or set now, never
+// both at full strength.
+export const STANCES = {
+  glaze: { name: 'GLAZE STANCE', text: '+1 Glaze · +2 Shell' },
+  fire: { name: 'FIRE STANCE', text: '+2 fire dmg · stoke +1' },
+};
+export function toggleStance(run) {
+  const c = run.combat;
+  const events = [];
+  if (!c || c.over || run.screen !== 'battle' || c.stanceUsed) {
+    events.push({ t: 'denied' });
+    return events;
+  }
+  c.stance = c.stance === 'glaze' ? 'fire' : 'glaze';
+  c.stanceUsed = true;
+  events.push({ t: 'banner', text: STANCES[c.stance].name + ' — ' + STANCES[c.stance].text });
+  events.push({ t: 'stance', stance: c.stance });
+  return events;
 }
 export function needsTarget(def) {
   return !def.aoe && (def.dmg || def.dmgPerX || def.glaze || def.cracked || def.ember || def.soot);
@@ -157,17 +183,18 @@ export function playCard(run, handIdx, targetIdx = 0) {
       let dmg = def.dmgPerX ? def.dmgPerX * cost : (def.dmg || 0);
       if (dmg) {
         dmg += c.player.temper;
+        if (c.stance === 'fire' && def.kind === 'fire') dmg += 2;
         if (c.player.soot > 0) dmg = Math.ceil(dmg * 0.75);
         dmg = Math.ceil(dmg * mult);
         hurtEnemy(run, e, dmg, events, { fromCard: true });
       }
     }
-    if (def.glaze) e.glaze += def.glaze;
+    if (def.glaze) e.glaze += def.glaze + (c.stance === 'glaze' ? 1 : 0);
     if (def.cracked) e.cracked += def.cracked;
     if (def.ember) e.ember += def.ember;
     if (def.soot) e.soot += def.soot;
   }
-  if (def.shell) c.player.shell += Math.ceil(def.shell * mult);
+  if (def.shell) c.player.shell += Math.ceil(def.shell * mult) + (c.stance === 'glaze' ? 2 : 0);
   if (def.mirror) c.player.shell += 3 * c.enemies.filter((e) => !e.dead && e.glaze > 0).length;
   if (def.glazeSelf) c.player.glaze += def.glazeSelf;
   if (def.temper) c.player.temper += def.temper;
@@ -176,7 +203,8 @@ export function playCard(run, handIdx, targetIdx = 0) {
   if (def.heal) run.hp = clamp(run.hp + def.heal, 0, run.maxHp);
   if (def.selfDmg) hurtPlayer(run, def.selfDmg, events);
   if (def.cool) c.kiln = Math.max(0, c.kiln - def.cool);
-  if (def.kiln && stokeKiln(c, def.kiln, events)) hurtPlayer(run, 3, events);
+  const stanceStoke = c.stance === 'fire' && def.kind === 'fire' ? 1 : 0;
+  if ((def.kiln || stanceStoke) && stokeKiln(c, (def.kiln || 0) + stanceStoke, events)) hurtPlayer(run, 3, events);
   if (def.cost === 'X' && stokeKiln(c, cost, events)) hurtPlayer(run, 3, events);
   if (def.draw) drawCards(run, def.draw);
   (def.exhaust ? c.exhaustPile : c.discard).push(inst);
@@ -214,6 +242,7 @@ export function predictDamage(run, inst, target) {
   for (let h = 0; h < hits; h++) {
     let dmg = def.dmgPerX ? def.dmgPerX * cost : def.dmg;
     dmg += c.player.temper;
+    if (c.stance === 'fire' && def.kind === 'fire') dmg += 2;
     if (c.player.soot > 0) dmg = Math.ceil(dmg * 0.75);
     land(Math.ceil(dmg * mult));
   }
@@ -314,6 +343,7 @@ export function endTurn(run) {
   if (run.hp <= 0) { run.screen = 'death'; c.over = true; return events; }
   // New turn.
   c.turn++;
+  c.stanceUsed = false;
   c.player.shell = 0;
   if (c.player.ember > 0) { run.hp -= c.player.ember; events.push({ t: 'hurtPlayer', n: c.player.ember }); c.player.ember--; }
   c.player.cracked = Math.max(0, c.player.cracked - 1);

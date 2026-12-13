@@ -166,6 +166,13 @@ export function drawCard(ctx, x, y, w, h, inst, opts = {}) {
   ctx.fillStyle = '#f6ead2';
   roundRect(ctx, x, y, w, h, 10); ctx.fill();
   ctx.shadowBlur = 0;
+  if (opts.stance && ((opts.stance === 'fire' && def.kind === 'fire')
+    || (opts.stance === 'glaze' && (def.kind === 'glaze' || def.kind === 'shell')))) {
+    ctx.shadowColor = opts.stance === 'fire' ? '#e86a2a' : '#3a8fd4';
+    ctx.shadowBlur = 14;
+    roundRect(ctx, x, y, w, h, 10); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
   ctx.lineWidth = opts.selected ? 5 : 3.5;
   ctx.strokeStyle = fired ? '#ffb03a' : RARITY_COLOR[def.rarity];
   roundRect(ctx, x + 1.5, y + 1.5, w - 3, h - 3, 9); ctx.stroke();
@@ -181,7 +188,7 @@ export function drawCard(ctx, x, y, w, h, inst, opts = {}) {
   ctx.fillStyle = KIND_COLOR[def.kind];
   roundRect(ctx, x + 5, y + 5, w - 10, h * 0.15, 6); ctx.fill();
   ctx.fillStyle = '#fff8ea';
-  ctx.font = `bold ${Math.max(10.5, w * 0.098)}px Georgia, serif`;
+  ctx.font = `bold ${Math.max(11, w * 0.105)}px Georgia, serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(def.name, x + w / 2 + w * 0.05, y + 5 + h * 0.075, w * 0.8);
   // Cost gem
@@ -195,17 +202,25 @@ export function drawCard(ctx, x, y, w, h, inst, opts = {}) {
   drawArt(ctx, def.art, x + 7, y + h * 0.19, w - 14, h * 0.36, def.kind);
   // Type line: kind and rarity always legible; FIRED and MASTERWORK
   // ride along instead of replacing them.
-  ctx.fillStyle = def.up === 2 ? '#a86f0e' : RARITY_COLOR[def.rarity];
-  ctx.font = `bold ${Math.max(9, w * 0.07)}px Georgia, serif`;
-  const typeLine = def.up === 2 ? '★ MASTERWORK'
+  // Stance boost rides the type line: the card says what the page adds.
+  const stanceBoost = opts.stance === 'fire' && def.kind === 'fire' ? '♨ +2 STANCE'
+    : opts.stance === 'glaze' && def.kind === 'glaze' ? '💧 +1 GLAZE'
+    : opts.stance === 'glaze' && def.kind === 'shell' ? '💧 +2 SHELL' : '';
+  ctx.fillStyle = stanceBoost ? (opts.stance === 'fire' ? '#a83a14' : '#1d4e9e')
+    : def.up === 2 ? '#a86f0e' : RARITY_COLOR[def.rarity];
+  ctx.font = `bold ${Math.max(9.5, w * 0.078)}px Georgia, serif`;
+  const typeLine = stanceBoost
+    ? stanceBoost + (def.up === 2 ? ' · ★' : '')
+    : def.up === 2 ? '★ MASTERWORK'
     : fired ? '★ FIRED · ' + def.kind.toUpperCase()
     : def.kind.toUpperCase() + ' · ' + def.rarity.toUpperCase()
       + (def.up === 1 ? ' +' : '');
   ctx.fillText(typeLine, x + w / 2, y + h * 0.6, w - 12);
   // Text
   ctx.fillStyle = '#33241a';
-  ctx.font = `${Math.max(10.5, w * 0.088)}px Georgia, serif`;
-  wrapText(ctx, def.text, x + w / 2, y + h * 0.7, w - 16, h * 0.105, 3);
+  ctx.font = `bold ${Math.max(11, w * 0.096)}px Georgia, serif`;
+  // MASTERWORK already rides the type line; the face keeps few, big words.
+  wrapText(ctx, def.text.replace(/^MASTERWORK\. /, ''), x + w / 2, y + h * 0.69, w - 14, h * 0.11, 3);
   if (opts.dim) { ctx.fillStyle = 'rgba(40,25,18,.45)'; roundRect(ctx, x, y, w, h, 10); ctx.fill(); }
   if (opts.keyLabel) {
     ctx.fillStyle = 'rgba(51,36,26,.85)';

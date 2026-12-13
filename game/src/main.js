@@ -1,9 +1,10 @@
 // EMBER & INK — The Furnace Ledger. Main loop and input: mouse clicks on
-// cards, foes and rooms; keys 1-8 pick a card, Enter ends the turn,
-// M opens the map, D the deck, Esc cancels. No network, no assets.
+// cards, foes, rooms and the stance medallion; keys 1-8 pick a card,
+// Q flips the Ledger Stance, Enter ends the turn, M map, D deck,
+// Esc cancels. No network, no assets.
 import { newRun } from './run-state.js';
 import {
-  enterNode, playCard, endTurn, useVial, chooseReward,
+  enterNode, playCard, endTurn, useVial, chooseReward, toggleStance,
   restHeal, restTemper, shopBuy, eventChoose,
 } from './combat-engine.js';
 import { cardDef } from './cards-catalog.js';
@@ -143,6 +144,7 @@ canvas.addEventListener('pointerdown', (ev) => {
 addEventListener('keydown', (ev) => {
   const k = ev.key.toLowerCase();
   if (k === 'escape') { ui.selected = -1; ui.overlay = null; }
+  else if (k === 'q' && run.screen === 'battle' && !ui.overlay) act('stance');
   else if (k === 'm') act('mapView');
   else if (k === 'd') act('deckView');
   else if ((k === 'enter' || k === ' ') && run.screen === 'title') { ev.preventDefault(); act('start'); }

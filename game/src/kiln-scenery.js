@@ -7,9 +7,11 @@ export function drawBackdrop(ctx, W, H, t, warm = 0) {
   // Layered kiln-city at firing hour: warm sky glow, rooftop silhouettes,
   // brick arches with lit kiln mouths, lantern strings and pennant
   // banners overhead, a clay floor that reflects the firelight.
+  // Deep indigo firing-night: the backdrop goes dark and cold so the
+  // warm clay subjects and cobalt glaze pop at first glance.
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#40222e'); sky.addColorStop(0.45, '#6b3524');
-  sky.addColorStop(0.75, '#8a4a2d'); sky.addColorStop(1, '#5a3220');
+  sky.addColorStop(0, '#0e1226'); sky.addColorStop(0.45, '#1d2440');
+  sky.addColorStop(0.75, '#33243a'); sky.addColorStop(1, '#241820');
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
   // Great kiln glow low on the horizon, behind everything
   const glow = ctx.createRadialGradient(W * 0.62, H * 0.72, 40, W * 0.62, H * 0.72, W * 0.55);
@@ -18,7 +20,7 @@ export function drawBackdrop(ctx, W, H, t, warm = 0) {
   glow.addColorStop(1, 'rgba(240,120,50,0)');
   ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
   // Distant rooftops + chimneys with lit windows
-  ctx.fillStyle = 'rgba(43,26,28,.85)';
+  ctx.fillStyle = 'rgba(16,18,36,.92)';
   const roofs = [[0, 150, 190], [170, 118, 230], [385, 158, 200], [570, 108, 250], [805, 146, 210], [1000, 116, 280]];
   for (const [rx, ry, rw] of roofs) {
     ctx.beginPath();
@@ -52,7 +54,7 @@ export function drawBackdrop(ctx, W, H, t, warm = 0) {
   // Arched kiln mouths, glowing, with clay pots silhouetted inside
   for (let i = 0; i < 5; i++) {
     const ax = 90 + i * 265, aw = 150, ah = 215, ay = H * 0.72 - ah;
-    ctx.fillStyle = '#3a2119';
+    ctx.fillStyle = '#1c1626';
     ctx.beginPath();
     ctx.moveTo(ax - aw / 2, ay + ah); ctx.lineTo(ax - aw / 2, ay + ah * 0.35);
     ctx.quadraticCurveTo(ax, ay - ah * 0.25, ax + aw / 2, ay + ah * 0.35);
@@ -85,6 +87,48 @@ export function drawBackdrop(ctx, W, H, t, warm = 0) {
     ctx.save(); ctx.translate(ax, ay - ah * 0.1); ctx.rotate(0.0);
     ctx.beginPath(); ctx.moveTo(-11, -8); ctx.lineTo(11, -8); ctx.lineTo(7, 12); ctx.lineTo(-7, 12); ctx.closePath(); ctx.fill();
     ctx.restore();
+  }
+  // THE LEDGER MOON — the signature of the kiln-city: one enormous open
+  // ledger page hung over the rooftops, ruled lines and red margin and
+  // all, its cobalt-and-gold rings framing whoever stands before it.
+  {
+    const mx = W * 0.70, my = H * 0.44, mr = 196;
+    const mg = ctx.createRadialGradient(mx - 50, my - 60, 30, mx, my, mr);
+    mg.addColorStop(0, 'rgba(240,226,190,.96)');
+    mg.addColorStop(0.62, 'rgba(216,196,152,.92)');
+    mg.addColorStop(0.88, 'rgba(70,110,160,.88)');
+    mg.addColorStop(1, 'rgba(38,70,120,.9)');
+    ctx.fillStyle = mg;
+    ctx.beginPath(); ctx.arc(mx, my, mr, 0, 7); ctx.fill();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(mx, my, mr - 4, 0, 7); ctx.clip();
+    ctx.strokeStyle = 'rgba(70,90,140,.5)'; ctx.lineWidth = 2;
+    for (let ly = my - mr + 34; ly < my + mr; ly += 27) {
+      ctx.beginPath(); ctx.moveTo(mx - mr, ly); ctx.lineTo(mx + mr, ly); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(190,60,40,.65)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(mx - mr * 0.62, my - mr); ctx.lineTo(mx - mr * 0.62, my + mr); ctx.stroke();
+    // Ink entries: short dark strokes in the ruled rows, a page mid-use.
+    ctx.strokeStyle = 'rgba(36,44,80,.75)'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+    for (let i = 0; i < 26; i++) {
+      const ly = my - mr + 52 + (i % 13) * 27;
+      const lx = mx - mr * 0.5 + ((i * 137) % 210);
+      ctx.beginPath(); ctx.moveTo(lx, ly);
+      ctx.quadraticCurveTo(lx + 22, ly - 5, lx + 44 + (i % 4) * 12, ly);
+      ctx.stroke();
+    }
+    // A cobalt glaze seal stamped on the page.
+    ctx.fillStyle = 'rgba(37,99,201,.88)';
+    ctx.beginPath(); ctx.arc(mx + mr * 0.52, my + mr * 0.48, 30, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(240,226,190,.95)';
+    ctx.beginPath(); ctx.arc(mx + mr * 0.52, my + mr * 0.48, 17, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(37,99,201,.95)';
+    ctx.beginPath(); ctx.arc(mx + mr * 0.52, my + mr * 0.48, 9, 0, 7); ctx.fill();
+    ctx.restore();
+    ctx.lineWidth = 7; ctx.strokeStyle = '#d99a26';
+    ctx.beginPath(); ctx.arc(mx, my, mr + 3, 0, 7); ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(127,196,232,.85)';
+    ctx.beginPath(); ctx.arc(mx, my, mr + 13, 0, 7); ctx.stroke();
   }
   // Pennant banners strung across the street
   for (const [y0, sag] of [[58, 26], [96, 20]]) {
@@ -126,8 +170,25 @@ export function drawBackdrop(ctx, W, H, t, warm = 0) {
   }
   // Clay floor with painted ring and firelight reflections
   const floor = ctx.createLinearGradient(0, H * 0.72, 0, H);
-  floor.addColorStop(0, '#96603c'); floor.addColorStop(0.4, '#7a4630'); floor.addColorStop(1, '#4a2a1e');
+  floor.addColorStop(0, '#3d4a4a'); floor.addColorStop(0.4, '#2c383c'); floor.addColorStop(1, '#171e24');
   ctx.fillStyle = floor; ctx.fillRect(0, H * 0.72, W, H * 0.28);
+  // A diagonal river of wet cobalt glaze cuts the floor, still shining.
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, H * 0.72, W, H * 0.28); ctx.clip();
+  const river = ctx.createLinearGradient(0, H * 0.72, W, H);
+  river.addColorStop(0, 'rgba(37,99,201,.55)');
+  river.addColorStop(0.5, 'rgba(32,150,170,.5)');
+  river.addColorStop(1, 'rgba(37,99,201,.55)');
+  ctx.fillStyle = river;
+  ctx.beginPath();
+  ctx.moveTo(-40, H * 0.98); ctx.quadraticCurveTo(W * 0.45, H * 0.74, W + 40, H * 0.88);
+  ctx.lineTo(W + 40, H * 1.02); ctx.quadraticCurveTo(W * 0.45, H * 0.9, -40, H * 1.12);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(190,230,250,.55)'; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(-40, H * 0.98); ctx.quadraticCurveTo(W * 0.45, H * 0.74, W + 40, H * 0.88);
+  ctx.stroke();
+  ctx.restore();
   for (let i = 0; i < 5; i++) {
     const ax = 90 + i * 265;
     const rg = ctx.createLinearGradient(0, H * 0.72, 0, H);
@@ -166,6 +227,12 @@ export function drawBackdrop(ctx, W, H, t, warm = 0) {
 export function drawHero(ctx, x, y, s, t, opts = {}) {
   // y = feet. Cobalt coat, cream apron, bellows in hand, kiln-keeper's hat.
   const bob = Math.sin(t / 420) * 2.2;
+  // Cobalt rim halo: Mira is the brightest cold shape in the frame.
+  const halo = ctx.createRadialGradient(x, y - 105 * s, 10, x, y - 105 * s, 125 * s);
+  halo.addColorStop(0, 'rgba(90,160,240,.34)');
+  halo.addColorStop(1, 'rgba(90,160,240,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(x, y - 105 * s, 125 * s, 0, 7); ctx.fill();
   ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s);
   ctx.fillStyle = 'rgba(0,0,0,.35)';
   ctx.beginPath(); ctx.ellipse(0, 4 - bob, 44, 9, 0, 0, 7); ctx.fill();
@@ -348,9 +415,16 @@ export function drawEnemy(ctx, e, x, y, s, t) {
   } else { // mug, plate, imp, matron: round pot bellies
     ctx.ellipse(0, -bh * 0.48, bw, bh * 0.52, 0, 0, 7);
   }
+  ctx.shadowColor = e.glazeColor; ctx.shadowBlur = 16;
   ctx.fill();
-  ctx.lineWidth = 3.2; ctx.strokeStyle = 'rgba(36,22,16,.55)';
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 3.6; ctx.strokeStyle = 'rgba(20,14,10,.7)';
   ctx.stroke();
+  // Gold rim light along the lit shoulder, teal bounce on the shade side.
+  ctx.lineWidth = 4.5; ctx.strokeStyle = 'rgba(255,205,110,.9)';
+  ctx.beginPath(); ctx.ellipse(0, -bh * 0.48, bw * 0.99, bh * 0.51, 0, -2.5, -0.7); ctx.stroke();
+  ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(90,200,210,.65)';
+  ctx.beginPath(); ctx.ellipse(0, -bh * 0.48, bw * 0.99, bh * 0.51, 0, 0.5, 1.7); ctx.stroke();
   // Specular shoulder highlight
   ctx.fillStyle = 'rgba(255,240,210,.18)';
   ctx.beginPath(); ctx.ellipse(-bw * 0.42, -bh * 0.78, bw * 0.2, bh * 0.13, 0.6, 0, 7); ctx.fill();
@@ -387,9 +461,26 @@ export function drawEnemy(ctx, e, x, y, s, t) {
     g.addColorStop(1, 'rgba(120,40,20,.15)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.moveTo(-bw * 0.42, -6); ctx.lineTo(-bw * 0.42, -bh * 0.34);
-    ctx.quadraticCurveTo(0, -bh * 0.62, bw * 0.42, -bh * 0.34);
-    ctx.lineTo(bw * 0.42, -6); ctx.closePath(); ctx.fill();
+    ctx.moveTo(-bw * 0.55, -4); ctx.lineTo(-bw * 0.55, -bh * 0.4);
+    ctx.quadraticCurveTo(0, -bh * 0.78, bw * 0.55, -bh * 0.4);
+    ctx.lineTo(bw * 0.55, -4); ctx.closePath(); ctx.fill();
+    // White-hot throat core, and clay teeth around the mouth: the First
+    // Kiln does not have a door, it has a maw.
+    ctx.fillStyle = 'rgba(255,248,220,.95)';
+    ctx.beginPath(); ctx.ellipse(0, -bh * 0.2, bw * 0.3, bh * 0.17, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#241610';
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * bw * 0.2 - 8, -bh * 0.52 + Math.abs(i) * bh * 0.035);
+      ctx.lineTo(i * bw * 0.2 + 8, -bh * 0.52 + Math.abs(i) * bh * 0.035);
+      ctx.lineTo(i * bw * 0.2, -bh * 0.4 + Math.abs(i) * bh * 0.035);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(i * bw * 0.2 - 8, -4);
+      ctx.lineTo(i * bw * 0.2 + 8, -4);
+      ctx.lineTo(i * bw * 0.2, -bh * 0.11);
+      ctx.closePath(); ctx.fill();
+    }
     ctx.fillStyle = '#33201a';
     ctx.fillRect(-bw * 0.34, -bh * 1.22, bw * 0.24, bh * 0.3);
     ctx.fillRect(bw * 0.1, -bh * 1.3, bw * 0.24, bh * 0.38);
@@ -461,10 +552,11 @@ export function drawEnemy(ctx, e, x, y, s, t) {
   }
   // Eyes + mouth (angry kiln folk)
   const ey = shape === 'kiln' ? -bh * 0.78 : -bh * 0.66;
+  const eyeR = Math.max(10, bw * 0.2);
   ctx.fillStyle = '#fff8ea';
-  ctx.beginPath(); ctx.ellipse(-bw * 0.3, ey, 10, 12, 0, 0, 7); ctx.ellipse(bw * 0.3, ey, 10, 12, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = '#241610';
-  ctx.beginPath(); ctx.arc(-bw * 0.34, ey + 1, 4.6, 0, 7); ctx.arc(bw * 0.26, ey + 1, 4.6, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-bw * 0.3, ey, eyeR, eyeR * 1.2, 0, 0, 7); ctx.ellipse(bw * 0.3, ey, eyeR, eyeR * 1.2, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = shape === 'kiln' ? '#e02a1a' : '#241610';
+  ctx.beginPath(); ctx.arc(-bw * 0.34, ey + 1, eyeR * 0.46, 0, 7); ctx.arc(bw * 0.26, ey + 1, eyeR * 0.46, 0, 7); ctx.fill();
   ctx.strokeStyle = '#33241a'; ctx.lineWidth = 4; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(-bw * 0.44, ey - 16); ctx.lineTo(-bw * 0.18, ey - 10); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(bw * 0.44, ey - 16); ctx.lineTo(bw * 0.18, ey - 10); ctx.stroke();

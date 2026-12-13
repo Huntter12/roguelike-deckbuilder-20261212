@@ -49,11 +49,11 @@ export function stageShot(run, shot, ui) {
     c.drawPile = run.deck.slice(0, 8);
     c.discard = run.deck.slice(0, 6);
     c.energy = 2; c.kiln = 7; c.turn = 3;
+    c.stance = 'fire'; c.stanceUsed = true;
     c.player.shell = 9; c.player.temper = 1;
-    run.banner = 'GLAZE SET! +14 · +11 Shell'; run.bannerAt = ui.t - 500;
+    run.banner = ''; run.bannerAt = 0;
     run.floaters = [
-      { x: 705, y: 238, text: '-14', color: '#ffd98a', at: ui.t - 350, big: true },
-      { x: 360, y: 208, text: '+11 Shell', color: '#a8d8b8', at: ui.t - 420, big: false },
+      { x: 592, y: 228, text: '-28', color: '#ffd98a', at: ui.t - 350, big: true },
     ];
     ui.selected = 1; ui.hoverEnemy = 0;
   } else if (shot === 'map') {
@@ -96,10 +96,11 @@ export function stageShot(run, shot, ui) {
     c.drawPile = run.deck.slice(0, 9);
     c.discard = run.deck.slice(0, 7);
     c.energy = 3; c.kiln = 8; c.turn = 6;
+    c.stance = 'fire'; c.stanceUsed = true;
     c.player.shell = 12; c.player.temper = 2; c.player.cracked = 1;
-    run.banner = 'GLAZE SET! +14 · +11 Shell';
-    run.bannerAt = ui.t - 500;
-    run.floaters = [{ x: 940, y: 225, text: '-22', color: '#ffd98a', at: ui.t - 300, big: true }];
+    run.banner = '';
+    run.bannerAt = 0;
+    run.floaters = [{ x: 1022, y: 192, text: '-34', color: '#ffd98a', at: ui.t - 300, big: true }];
     ui.selected = 3; ui.hoverEnemy = 0;
   }
   return run;

@@ -7,7 +7,7 @@ export const CARDS = {
   glazeWash:   { name: 'Glaze Wash',    cost: 1, kind: 'glaze', rarity: 'common',   art: 'drop',   glaze: 2, draw: 1, text: 'Apply 2 Glaze. Draw 1.' },
   bellowsPuff: { name: 'Bellows Puff',  cost: 0, kind: 'skill', rarity: 'common',   art: 'wind',   draw: 1, kiln: 2, text: 'Draw 1. Stoke Kiln +2.' },
   emberJab:    { name: 'Ember Jab',     cost: 0, kind: 'fire',  rarity: 'common',   art: 'flame',  dmg: 3, kiln: 2, text: 'Deal 3. Stoke Kiln +2.' },
-  twinTongs:   { name: 'Twin Tongs',    cost: 1, kind: 'fire',  rarity: 'common',   art: 'tongs',  dmg: 4, hits: 2, kiln: 1, text: 'Deal 4 twice. Stoke +1.' },
+  twinTongs:   { name: 'Twin Tongs',    cost: 1, kind: 'fire',  rarity: 'common',   art: 'tongs',  dmg: 4, hits: 2, kiln: 1, text: 'Deal 4×2. Stoke +1.' },
   cobaltSlip:  { name: 'Cobalt Slip',   cost: 1, kind: 'glaze', rarity: 'common',   art: 'drop',   dmg: 4, glaze: 3, text: 'Deal 4. Apply 3 Glaze.' },
   shardVolley: { name: 'Shard Volley',  cost: 1, kind: 'fire',  rarity: 'common',   art: 'shards', dmg: 3, aoe: true, kiln: 1, text: 'Deal 3 to ALL. Stoke +1.' },
   ashStep:     { name: 'Ash Step',      cost: 0, kind: 'shell', rarity: 'common',   art: 'wind',   shell: 3, draw: 1, text: 'Gain 3 Shell. Draw 1.' },

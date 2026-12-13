@@ -8,6 +8,8 @@
 
 **v2 — the second firing.** Deeper chambers fire affixed golems (ARMORED iron bands, SPIKY shard rims that reflect, VOLATILE cores that burst into their friends), the rest-forge can fire a tempered card a second time into a gold-framed MASTERWORK ++, charm pairs wake named synergies (Kiln Breakfast, Merchant's Cousin, Padded Bellows), and The First Kiln cracks open at half HP into a hotter second phase that summons a volatile shardling. The targeting arrow now prices the decision before you click — predicted damage, Glaze Set and LETHAL spelled out — and the kiln-city itself is lit: lantern strings, pennant banners, rooftop silhouettes and firelight on the clay floor.
 
+**v3 — the ledger moon.** Mira now fights from a Ledger Stance: the Glaze page coats deeper (+1 Glaze, +2 Shell), the Fire page hits harder (+2 fire damage) but stokes the Kiln faster, and flipping the page (Q, once per turn) is the decision every turn turns on — coat now or set now, never both at full strength. The kiln-city went dark indigo under one enormous ruled ledger page hung over the rooftops, golems and the First Kiln loom half again as large with gold rim light and a toothed fire-maw, and every foe carries a single name-and-intent header pill instead of a stacked tower of banners.
+
 ## Run it
 
 ```sh
