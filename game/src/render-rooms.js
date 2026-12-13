@@ -51,7 +51,7 @@ export function drawTitle(ctx, run, ui) {
   lines.forEach((l, i) => ctx.fillText(l, 640, 192 + i * 23));
   button(ctx, ui, 520, 352, 240, 58, '▶  START THE CLIMB', 'start', {}, { font: 20 });
   ctx.fillStyle = 'rgba(243,226,194,.9)'; ctx.font = '13.5px Georgia, serif'; ctx.textAlign = 'center';
-  ctx.fillText('Mouse: click a card, click a foe · Keys 1-8 pick · Q flips stance · Enter ends turn · M map · D deck', 640, 438);
+  ctx.fillText('Mouse: click a card, click a foe · Keys 1-8 pick · Q flips stance · C signs contract · Enter ends turn · M map · D deck', 640, 438);
   ctx.fillText('Every run is seeded — same seed, same city. Death ends the run.', 640, 460);
 }
 export function mapNodePos(node) {
@@ -235,10 +235,12 @@ export function drawMap(ctx, run, ui, viewOnly = false) {
   ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 14px Georgia, serif';
   ctx.fillText('LEGEND', 1002, 362);
   ctx.font = '13px Georgia, serif'; ctx.fillStyle = '#f3e2c2';
-  ctx.fillText('⚔ combat   ★ elite   ♨ rest-forge', 1002, 382);
-  ctx.fillText('◆ shop   ? event   ♛ boss — run ends', 1002, 400);
+  ctx.fillText('⚔ combat   ★ elite   ♨ rest-forge', 1002, 378);
+  ctx.fillText('◆ shop   ? event   ♛ boss — run ends', 1002, 395);
   ctx.fillStyle = '#7fc4e8'; ctx.font = 'bold 12.5px Georgia, serif';
-  ctx.fillText('💧/♨ Q flips Ledger Stance in battle', 1002, 417, 248);
+  ctx.fillText('💧/♨ Q flips Ledger Stance in battle', 1002, 408, 248);
+  ctx.fillStyle = '#ffd98a';
+  ctx.fillText('✎ C signs the Kiln Contract — priced, optional', 1002, 424, 248);
   if (run.message) {
     ctx.font = 'italic 14.5px Georgia, serif';
     const mw2 = ctx.measureText(run.message).width + 30;

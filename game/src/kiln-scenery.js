@@ -44,7 +44,7 @@ export function drawBackdrop(ctx, W, H, t, warm = 0) {
     }
   }
   // Brick courses over the nearer wall
-  ctx.strokeStyle = 'rgba(0,0,0,.16)'; ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(0,0,0,.07)'; ctx.lineWidth = 1;
   for (let y = 18; y < H * 0.72; y += 22) {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
     for (let x = (y % 44 === 18 ? 30 : 70); x < W; x += 84) {
@@ -109,7 +109,7 @@ export function drawBackdrop(ctx, W, H, t, warm = 0) {
     ctx.strokeStyle = 'rgba(190,60,40,.65)'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(mx - mr * 0.62, my - mr); ctx.lineTo(mx - mr * 0.62, my + mr); ctx.stroke();
     // Ink entries: short dark strokes in the ruled rows, a page mid-use.
-    ctx.strokeStyle = 'rgba(36,44,80,.75)'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(36,44,80,.42)'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
     for (let i = 0; i < 26; i++) {
       const ly = my - mr + 52 + (i % 13) * 27;
       const lx = mx - mr * 0.5 + ((i * 137) % 210);
@@ -131,7 +131,7 @@ export function drawBackdrop(ctx, W, H, t, warm = 0) {
     ctx.beginPath(); ctx.arc(mx, my, mr + 13, 0, 7); ctx.stroke();
   }
   // Pennant banners strung across the street
-  for (const [y0, sag] of [[58, 26], [96, 20]]) {
+  for (const [y0, sag] of [[64, 22]]) {
     ctx.strokeStyle = 'rgba(243,226,194,.45)'; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(-10, y0);
     ctx.quadraticCurveTo(W / 2, y0 + sag * 2, W + 10, y0 - 8); ctx.stroke();
@@ -140,15 +140,15 @@ export function drawBackdrop(ctx, W, H, t, warm = 0) {
       const px = -10 + u * (W + 20);
       const py = (1 - u) * (1 - u) * y0 + 2 * u * (1 - u) * (y0 + sag * 2) + u * u * (y0 - 8);
       const sway = Math.sin(t / 700 + i * 1.3) * 2.5;
-      ctx.fillStyle = ['#2e5fa3', '#c14424', '#d99a26', '#3f7d5a', '#e8dcc3'][i % 5];
+      ctx.fillStyle = ['rgba(46,95,163,.55)', 'rgba(193,68,36,.55)', 'rgba(217,154,38,.55)', 'rgba(63,125,90,.55)', 'rgba(232,220,195,.5)'][i % 5];
       ctx.beginPath();
       ctx.moveTo(px - 13, py); ctx.lineTo(px + 13, py);
       ctx.lineTo(px + sway, py + 24); ctx.closePath(); ctx.fill();
     }
   }
   // Hanging lanterns, warm orbs on strings
-  for (let i = 0; i < 7; i++) {
-    const mx = 110 + i * 178, sway = Math.sin(t / 1100 + i * 2.1) * 6;
+  for (let i = 0; i < 5; i++) {
+    const mx = 140 + i * 250, sway = Math.sin(t / 1100 + i * 2.1) * 6;
     const ly = 92 + (i % 3) * 22;
     ctx.strokeStyle = 'rgba(243,226,194,.5)'; ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.moveTo(mx, 0); ctx.lineTo(mx + sway, ly - 16); ctx.stroke();
@@ -215,8 +215,8 @@ export function drawBackdrop(ctx, W, H, t, warm = 0) {
     ctx.beginPath(); ctx.ellipse(px + 26 * flip, H - 14, 18, 15, 0, 0, 7); ctx.fill();
   }
   // Rising embers
-  ctx.fillStyle = 'rgba(255,190,90,.75)';
-  for (let i = 0; i < 22; i++) {
+  ctx.fillStyle = 'rgba(255,190,90,.55)';
+  for (let i = 0; i < 12; i++) {
     const ex = (i * 211 + ((t / 28 + i * 37) % 60)) % W;
     const ey = H * 0.72 - ((t / 22 + i * 53) % 190);
     ctx.beginPath(); ctx.arc(ex, ey, 1.6 + (i % 3) * 0.7, 0, 7); ctx.fill();

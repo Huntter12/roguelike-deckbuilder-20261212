@@ -7,7 +7,7 @@ import { INTENT_LABEL } from './enemy-intents.js';
 import { CHARMS, VIALS } from './cards-catalog.js';
 import { isFired, KILN_MAX, FIRED_AT } from './kiln-heat.js';
 import { AFFIXES } from './enemy-intents.js';
-import { predictDamage } from './combat-engine.js';
+import { predictDamage, contractLabel, CONTRACT_PRICE } from './combat-engine.js';
 
 export const W = 1280, H = 480;
 export function enemySlots(combat) {
@@ -16,11 +16,11 @@ export function enemySlots(combat) {
   const alive = combat.enemies.filter((e) => !e.dead);
   const boss = alive.some((e) => e.type === 'firstKiln');
   return alive.map((e, i) => {
-    if (e.type === 'firstKiln') return { e, x: 955, y: 316, s: 1.36 };
-    if (boss) return { e, x: 515, y: 302, s: 1.14 };
+    if (e.type === 'firstKiln') return { e, x: 962, y: 330, s: 1.45 };
+    if (boss) return { e, x: 515, y: 318, s: 1.14 };
     const xs = alive.length === 1 ? [900] : alive.length === 2 ? [725, 1030] : [640, 862, 1084];
     const base = alive.length === 1 ? 1.52 : alive.length === 2 ? 1.44 : 1.34;
-    return { e, x: xs[i], y: 292, s: e.type === 'bisqueMatron' ? base * 1.08 : e.type === 'shardling' ? base * 0.82 : base };
+    return { e, x: xs[i], y: 318, s: e.type === 'bisqueMatron' ? base * 1.08 : e.type === 'shardling' ? base * 0.82 : base };
   });
 }
 function statusChips(ctx, x, y, list) {
@@ -126,23 +126,69 @@ export function drawBattle(ctx, run, ui) {
   const c = run.combat, t = ui.t;
   drawBackdrop(ctx, W, H, t, isFired(c) ? 0.05 : 0);
   drawHud(ctx, run, ui);
-  // Kiln Meter under the HUD
-  const mx = 470, mw = 340;
-  ctx.fillStyle = 'rgba(30,18,14,.85)'; roundRect(ctx, mx - 8, 52, mw + 16, 34, 8); ctx.fill();
-  ctx.fillStyle = '#f3e2c2'; ctx.font = 'bold 12.5px Georgia, serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText('KILN METER', mx, 63);
-  ctx.fillStyle = isFired(c) ? '#ffb03a' : '#8a7a63'; ctx.textAlign = 'right';
-  ctx.fillText(isFired(c) ? 'FIRED! next card boosted' : `fire cards stoke it · FIRED at ${FIRED_AT}`, mx + mw, 63);
-  ctx.fillStyle = '#3a2418'; roundRect(ctx, mx, 72, mw, 10, 5); ctx.fill();
-  const grad = ctx.createLinearGradient(mx, 0, mx + mw, 0);
+  // THE OPEN LEDGER: this turn's Kiln Contract as a parchment page
+  // pinned over the street — the priced decision, readable at thumbnail
+  // size. Sign it (click / C) or leave it unsigned for free.
+  if (c.contract) {
+    const ct = c.contract;
+    const px = 352, py = 52, pw = 492, ph = 62;
+    ctx.fillStyle = ct.kept ? '#e9f2d8' : ct.broken ? '#f2d8d0' : '#f6ead2';
+    roundRect(ctx, px, py, pw, ph, 9); ctx.fill();
+    ctx.save(); roundRect(ctx, px, py, pw, ph, 9); ctx.clip();
+    ctx.strokeStyle = 'rgba(70,90,140,.35)'; ctx.lineWidth = 1.6;
+    for (let ly = py + 22; ly < py + ph; ly += 16) {
+      ctx.beginPath(); ctx.moveTo(px, ly); ctx.lineTo(px + pw, ly); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(190,60,40,.6)'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(px + 26, py); ctx.lineTo(px + 26, py + ph); ctx.stroke();
+    ctx.restore();
+    ctx.lineWidth = 3; ctx.strokeStyle = ct.signed ? '#d99a26' : '#8a5a3a';
+    roundRect(ctx, px, py, pw, ph, 9); ctx.stroke();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#7a2a14'; ctx.font = 'bold 15px Georgia, serif';
+    const state = ct.kept ? 'KEPT ✓' : ct.broken ? 'BROKEN ✗' : ct.waived ? 'WAIVED'
+      : ct.signed ? 'SIGNED ✎' : 'UNSIGNED — sign or skip, free';
+    ctx.fillText('✎ KILN CONTRACT · ' + state, px + 36, py + 15);
+    ctx.fillStyle = '#33241a'; ctx.font = 'bold 18.5px Georgia, serif';
+    ctx.fillText(contractLabel(ct), px + 36, py + 37);
+    // Progress bar with the count on it
+    const bx = px + 36, bw2 = 208;
+    ctx.fillStyle = '#d8c8a8'; roundRect(ctx, bx, py + 48, bw2, 10, 5); ctx.fill();
+    ctx.fillStyle = ct.kept ? '#3f7d5a' : '#c14424';
+    if (ct.progress > 0) { roundRect(ctx, bx, py + 48, bw2 * Math.min(1, ct.progress / ct.target), 10, 5); ctx.fill(); }
+    ctx.fillStyle = '#33241a'; ctx.font = 'bold 15px Georgia, serif';
+    ctx.fillText(`${Math.min(ct.progress, ct.target)}/${ct.target}`, bx + bw2 + 7, py + 54);
+    // The price, both ways, in the right column
+    ctx.font = 'bold 13px Georgia, serif';
+    ctx.fillStyle = '#2e6b45';
+    ctx.fillText('KEPT: draw 1 · +6 Shell · +8◆', px + 292, py + 20);
+    ctx.fillStyle = '#a81f12';
+    ctx.fillText(`BROKEN: −${CONTRACT_PRICE} HP when turn ends`, px + 292, py + 39);
+    if (!ct.signed && !ct.kept && !ct.broken) {
+      ctx.fillStyle = '#a83a14'; roundRect(ctx, px + 292, py + 46, 164, 13, 6); ctx.fill();
+      ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 11.5px Georgia, serif'; ctx.textAlign = 'center';
+      ctx.fillText('SIGN IT  [C]  — or skip free', px + 374, py + 53);
+      ui.regions.push({ x: px, y: py, w: pw, h: ph, action: 'contract' });
+    }
+  }
+  // Kiln Meter: one slim bar under the contract page, clear of every
+  // intent pill (v3's meter collided with them).
+  const mx = 396, mw = 448;
+  ctx.fillStyle = 'rgba(30,18,14,.85)'; roundRect(ctx, mx, 118, mw, 17, 8); ctx.fill();
+  ctx.fillStyle = '#f3e2c2'; ctx.font = 'bold 11.5px Georgia, serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('KILN', mx + 10, 127);
+  ctx.fillStyle = '#3a2418'; roundRect(ctx, mx + 52, 122, mw - 210, 9, 4); ctx.fill();
+  const grad = ctx.createLinearGradient(mx + 52, 0, mx + mw - 158, 0);
   grad.addColorStop(0, '#e86a2a'); grad.addColorStop(0.6, '#ffb03a'); grad.addColorStop(0.92, '#e02a1a');
   ctx.fillStyle = grad;
-  if (c.kiln > 0) { roundRect(ctx, mx, 72, mw * Math.min(1, c.kiln / KILN_MAX), 10, 5); ctx.fill(); }
+  if (c.kiln > 0) { roundRect(ctx, mx + 52, 122, (mw - 210) * Math.min(1, c.kiln / KILN_MAX), 9, 4); ctx.fill(); }
   ctx.fillStyle = '#fff8ea';
-  ctx.fillRect(mx + mw * FIRED_AT / KILN_MAX - 1, 70, 2.5, 14);
+  ctx.fillRect(mx + 52 + (mw - 210) * FIRED_AT / KILN_MAX - 1, 120, 2.5, 13);
+  ctx.fillStyle = isFired(c) ? '#ffb03a' : '#cbb894'; ctx.textAlign = 'right'; ctx.font = 'bold 12px Georgia, serif';
+  ctx.fillText(isFired(c) ? 'FIRED! next card boosted' : `FIRED at ${FIRED_AT}`, mx + mw - 10, 127);
 
   // Hero, large in frame: the eye lands on Mira first, every frame.
-  drawHero(ctx, 208, 308, 1.46, t, { pumping: ui.selected >= 0 });
+  drawHero(ctx, 202, 318, 1.52, t, { pumping: ui.selected >= 0 });
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(30,18,14,.85)';
   roundRect(ctx, 115, 306, 186, 22, 11); ctx.fill();
@@ -178,7 +224,7 @@ export function drawBattle(ctx, run, ui) {
   for (const { e, x, y, s } of slots) {
     const dim = drawEnemy(ctx, e, x, y, s, t);
     const topY = dim.top;
-    const headerY = Math.max(52, topY - 56);
+    const headerY = Math.max(140, topY - 56);
     drawEnemyHeader(ctx, e, x, headerY, t);
     const bw = e.type === 'firstKiln' ? 300 : 196;
     const hpY = headerY + 40;
@@ -227,12 +273,12 @@ export function drawBattle(ctx, run, ui) {
   }
   // Vials
   run.vials.forEach((id, i) => {
-    const vx = 1198, vy = 238 + i * 40;
-    ctx.fillStyle = '#3f7d5a'; roundRect(ctx, vx, vy, 72, 34, 8); ctx.fill();
-    ctx.strokeStyle = '#a8d8b8'; ctx.lineWidth = 1.8; roundRect(ctx, vx, vy, 72, 34, 8); ctx.stroke();
-    ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 11.5px Georgia, serif'; ctx.textAlign = 'center';
-    ctx.fillText('⚗ ' + VIALS[id].name.replace(' Vial', ''), vx + 36, vy + 18);
-    ui.regions.push({ x: vx, y: vy, w: 72, h: 34, action: 'vial', idx: i });
+    const vx = 1188, vy = 150 + i * 42;
+    ctx.fillStyle = '#3f7d5a'; roundRect(ctx, vx, vy, 82, 36, 8); ctx.fill();
+    ctx.strokeStyle = '#a8d8b8'; ctx.lineWidth = 1.8; roundRect(ctx, vx, vy, 82, 36, 8); ctx.stroke();
+    ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 13px Georgia, serif'; ctx.textAlign = 'center';
+    ctx.fillText('⚗ ' + VIALS[id].name.replace(' Vial', ''), vx + 41, vy + 19);
+    ui.regions.push({ x: vx, y: vy, w: 82, h: 36, action: 'vial', idx: i });
   });
   // End turn + incoming
   const incoming = c.enemies.filter((e) => !e.dead).reduce((sum, e) => {
@@ -256,14 +302,14 @@ export function drawBattle(ctx, run, ui) {
   // key badge inside the frame, nothing clipped at the bottom edge.
   const n = c.hand.length;
   const cw = 136, ch = 164;
-  const spread = Math.min(124, 720 / Math.max(1, n));
-  const startX = 628 - spread * (n - 1) / 2 - cw / 2;
+  const spread = Math.min(133, 700 / Math.max(1, n));
+  const startX = 648 - spread * (n - 1) / 2 - cw / 2;
   ui.cardRects = [];
   c.hand.forEach((inst, i) => {
     const lifted = ui.selected === i || ui.hoverCard === i;
     const x = startX + i * spread;
-    const y = 306 - (lifted ? 44 : 0) + Math.abs(i - (n - 1) / 2) * 2.5;
-    const rot = (i - (n - 1) / 2) * 0.04 * (lifted ? 0.2 : 1);
+    const y = 302 - (lifted ? 42 : 0) + Math.abs(i - (n - 1) / 2) * 2;
+    const rot = (i - (n - 1) / 2) * 0.022 * (lifted ? 0.2 : 1);
     const cost = inst.id === 'overfire' ? c.energy : undefined;
     drawCard(ctx, x, y, cw, ch, inst, {
       rot, selected: ui.selected === i, fired: isFired(c),
@@ -309,9 +355,13 @@ export function drawBattle(ctx, run, ui) {
     const inst = c.hand[ui.selected];
     const pred = predictDamage(run, inst, targetSlot.e);
     if (pred) {
+      const ct2 = c.contract;
+      const keeps = ct2 && ct2.signed && !ct2.kept && ct2.kind === 'dmg'
+        && ct2.progress + pred.total >= ct2.target;
       const label = `≈${pred.hpDamage} dmg`
-        + (pred.glazeSet ? ' · Glaze Set!' : '')
-        + (pred.lethal ? ' · LETHAL!' : '');
+        + (pred.glazeSet && !keeps ? ' · Glaze Set!' : '')
+        + (pred.lethal ? ' · LETHAL!' : '')
+        + (keeps ? ' · CONTRACT ✓' : '');
       ctx.font = 'bold 18px Georgia, serif';
       const pw = ctx.measureText(label).width + 34;
       const px = Math.max(pw / 2 + 8, Math.min(W - pw / 2 - 8, (fx + tx) / 2 - 170));

@@ -16,6 +16,7 @@ export function newRun(seed) {
     screen: 'title', combat: null, reward: null, shop: null,
     event: null, restChoices: null, banner: '', bannerAt: 0,
     floaters: [], shake: 0, kills: 0, cardsPlayed: 0, glazeSets: 0,
+    contractStats: { signed: 0, kept: 0, broken: 0 },
     message: '',
   };
 }

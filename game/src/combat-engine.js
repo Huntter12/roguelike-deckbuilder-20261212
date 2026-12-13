@@ -44,7 +44,7 @@ export function startCombat(run, kind, floor) {
   const padded = activeSynergies(run).some((s) => s.name === 'Padded Bellows');
   const combat = {
     kind, floor, turn: 1, energy: 3, maxEnergy: 3, kiln: 2,
-    stance: 'glaze', stanceUsed: false,
+    stance: 'glaze', stanceUsed: false, contract: null,
     enemies,
     drawPile: run.rng.shuffle(run.deck.map((c) => ({ ...c }))),
     hand: [], discard: [], exhaustPile: [],
@@ -53,6 +53,7 @@ export function startCombat(run, kind, floor) {
     powers: {}, over: false,
   };
   run.combat = combat;
+  combat.contract = makeContract(floor, 1);
   run.screen = 'battle';
   for (const e of combat.enemies) rollIntent(run, e);
   drawCards(run, 5 + (run.charms.includes('spareBellows') ? 1 : 0));
@@ -71,6 +72,57 @@ export function drawCards(run, n) {
     c.hand.push(c.drawPile.pop());
   }
 }
+// ---- Kiln Contracts ---------------------------------------------------
+// Every turn the open ledger offers ONE priced contract: deal N damage,
+// apply N Glaze, or play N cards before the turn ends. Signing is
+// optional (click the contract / press C) and progress only counts
+// while signed, so the signature is the decision: keep it and the
+// ledger pays draw 1 + 6 Shell + 8 shards on the spot; break it and
+// the ledger collects 5 HP when the turn ends. Unsigned, it costs
+// nothing. Clearing the room waives an open contract.
+export const CONTRACT_REWARD = 'draw 1 · +6 Shell · +8◆';
+export const CONTRACT_PRICE = 5;
+export function makeContract(floor, turn) {
+  const kind = ['dmg', 'glaze', 'cards'][(floor + turn) % 3];
+  const target = kind === 'dmg' ? 17 + floor * 2 : kind === 'glaze' ? 6 : 3;
+  return { kind, target, progress: 0, signed: false, kept: false, broken: false, waived: false };
+}
+export function contractLabel(ct) {
+  if (!ct) return '';
+  return ct.kind === 'dmg' ? `Deal ${ct.target} damage this turn`
+    : ct.kind === 'glaze' ? `Apply ${ct.target} Glaze this turn`
+    : `Play ${ct.target} cards this turn`;
+}
+export function signContract(run) {
+  const c = run.combat;
+  const events = [];
+  if (!c || c.over || run.screen !== 'battle' || !c.contract || c.contract.signed) {
+    events.push({ t: 'denied' });
+    return events;
+  }
+  c.contract.signed = true;
+  run.contractStats.signed++;
+  events.push({ t: 'banner', text: 'CONTRACT SIGNED — ' + contractLabel(c.contract) });
+  events.push({ t: 'contract', state: 'signed' });
+  return events;
+}
+function addContractProgress(run, kind, n, events) {
+  const c = run.combat;
+  if (!c || !c.contract) return;
+  const ct = c.contract;
+  if (!ct.signed || ct.kept || ct.broken || ct.waived || ct.kind !== kind || n <= 0) return;
+  ct.progress += n;
+  if (ct.progress >= ct.target) {
+    ct.kept = true;
+    run.contractStats.kept++;
+    c.player.shell += 6;
+    run.shards += 8;
+    drawCards(run, 1);
+    events.push({ t: 'banner', text: 'CONTRACT KEPT! Draw 1, +6 Shell, +8◆' });
+    events.push({ t: 'contract', state: 'kept' });
+  }
+}
+
 // Ledger Stances: Mira fights from one page of the ledger at a time.
 // GLAZE stance coats deeper (+1 Glaze on glaze cards, +3 Shell on shell
 // cards); FIRE stance hits harder (+2 damage per fire hit) but every fire
@@ -106,6 +158,7 @@ function hurtEnemy(run, e, raw, events, opts = {}) {
   e.hp -= dmg;
   e.flashAt = performanceNow();
   events.push({ t: 'dmg', enemy: e, n: dmg + blocked, blocked });
+  addContractProgress(run, 'dmg', dmg + blocked, events);
   if (e.hp <= 0 && !e.dead) {
     e.dead = true; e.hp = 0; run.kills++;
     events.push({ t: 'kill', enemy: e });
@@ -189,7 +242,7 @@ export function playCard(run, handIdx, targetIdx = 0) {
         hurtEnemy(run, e, dmg, events, { fromCard: true });
       }
     }
-    if (def.glaze) e.glaze += def.glaze + (c.stance === 'glaze' ? 1 : 0);
+    if (def.glaze) { const g = def.glaze + (c.stance === 'glaze' ? 1 : 0); e.glaze += g; addContractProgress(run, 'glaze', g, events); }
     if (def.cracked) e.cracked += def.cracked;
     if (def.ember) e.ember += def.ember;
     if (def.soot) e.soot += def.soot;
@@ -207,6 +260,7 @@ export function playCard(run, handIdx, targetIdx = 0) {
   if ((def.kiln || stanceStoke) && stokeKiln(c, (def.kiln || 0) + stanceStoke, events)) hurtPlayer(run, 3, events);
   if (def.cost === 'X' && stokeKiln(c, cost, events)) hurtPlayer(run, 3, events);
   if (def.draw) drawCards(run, def.draw);
+  addContractProgress(run, 'cards', 1, events);
   (def.exhaust ? c.exhaustPile : c.discard).push(inst);
   events.push({ t: 'played', def });
   checkCombatEnd(run, events);
@@ -269,6 +323,7 @@ function checkCombatEnd(run, events) {
   if (!c || c.over) return;
   if (run.hp <= 0) { run.screen = 'death'; c.over = true; return; }
   if (c.enemies.every((e) => e.dead)) {
+    if (c.contract && c.contract.signed && !c.contract.kept) c.contract.waived = true;
     c.over = true;
     if (c.kind === 'boss') { run.screen = 'victory'; events.push({ t: 'banner', text: 'THE CITY COOLS. YOU WIN!' }); return; }
     let shards = run.rng.int(18, 30) + c.floor * 3 + (c.kind === 'elite' ? 45 : 0);
@@ -309,6 +364,15 @@ export function endTurn(run) {
   const c = run.combat;
   const events = [];
   if (!c || c.over || run.screen !== 'battle') return events;
+  // The ledger collects first: a signed, unkept contract breaks now.
+  if (c.contract && c.contract.signed && !c.contract.kept && !c.contract.waived) {
+    c.contract.broken = true;
+    run.contractStats.broken++;
+    events.push({ t: 'banner', text: 'CONTRACT BROKEN — the ledger collects 5 HP' });
+    events.push({ t: 'contract', state: 'broken' });
+    hurtPlayer(run, CONTRACT_PRICE, events);
+    if (run.hp <= 0) return events;
+  }
   c.discard.push(...c.hand);
   c.hand = [];
   // Ember burns the foes, then intents resolve.
@@ -353,6 +417,7 @@ export function endTurn(run) {
   if (c.powers.standing) { c.player.shell += 2; if (stokeKiln(c, 1, events)) hurtPlayer(run, 3, events); }
   if (run.hp <= 0) { run.hp = 0; run.screen = 'death'; c.over = true; return events; }
   drawCards(run, 5);
+  c.contract = makeContract(c.floor, c.turn);
   return events;
 }
 

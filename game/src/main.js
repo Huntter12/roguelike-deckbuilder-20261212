@@ -4,7 +4,7 @@
 // Esc cancels. No network, no assets.
 import { newRun } from './run-state.js';
 import {
-  enterNode, playCard, endTurn, useVial, chooseReward, toggleStance,
+  enterNode, playCard, endTurn, useVial, chooseReward, toggleStance, signContract,
   restHeal, restTemper, shopBuy, eventChoose,
 } from './combat-engine.js';
 import { cardDef } from './cards-catalog.js';
@@ -114,6 +114,8 @@ function act(action, data = {}) {
     sfx.endTurn();
     applyEvents(endTurn(run));
   } else if (action === 'vial') applyEvents(useVial(run, data.idx));
+  else if (action === 'stance') applyEvents(toggleStance(run));
+  else if (action === 'contract') applyEvents(signContract(run));
   else if (action === 'reward') { chooseReward(run, data.idx); sfx.reward(); }
   else if (action === 'skipReward') chooseReward(run, -1);
   else if (action === 'restHeal') restHeal(run);
@@ -145,6 +147,7 @@ addEventListener('keydown', (ev) => {
   const k = ev.key.toLowerCase();
   if (k === 'escape') { ui.selected = -1; ui.overlay = null; }
   else if (k === 'q' && run.screen === 'battle' && !ui.overlay) act('stance');
+  else if (k === 'c' && run.screen === 'battle' && !ui.overlay) act('contract');
   else if (k === 'm') act('mapView');
   else if (k === 'd') act('deckView');
   else if ((k === 'enter' || k === ' ') && run.screen === 'title') { ev.preventDefault(); act('start'); }

@@ -218,7 +218,7 @@ export function drawCard(ctx, x, y, w, h, inst, opts = {}) {
   ctx.fillText(typeLine, x + w / 2, y + h * 0.6, w - 12);
   // Text
   ctx.fillStyle = '#33241a';
-  ctx.font = `bold ${Math.max(11, w * 0.096)}px Georgia, serif`;
+  ctx.font = `bold ${Math.max(11.5, w * 0.103)}px Georgia, serif`;
   // MASTERWORK already rides the type line; the face keeps few, big words.
   wrapText(ctx, def.text.replace(/^MASTERWORK\. /, ''), x + w / 2, y + h * 0.69, w - 14, h * 0.11, 3);
   if (opts.dim) { ctx.fillStyle = 'rgba(40,25,18,.45)'; roundRect(ctx, x, y, w, h, 10); ctx.fill(); }

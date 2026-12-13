@@ -50,10 +50,11 @@ export function stageShot(run, shot, ui) {
     c.discard = run.deck.slice(0, 6);
     c.energy = 2; c.kiln = 7; c.turn = 3;
     c.stance = 'fire'; c.stanceUsed = true;
+    c.contract = { kind: 'dmg', target: 24, progress: 9, signed: true, kept: false, broken: false, waived: false };
     c.player.shell = 9; c.player.temper = 1;
     run.banner = ''; run.bannerAt = 0;
     run.floaters = [
-      { x: 592, y: 228, text: '-28', color: '#ffd98a', at: ui.t - 350, big: true },
+      { x: 648, y: 262, text: '-28', color: '#ffd98a', at: ui.t - 350, big: true },
     ];
     ui.selected = 1; ui.hoverEnemy = 0;
   } else if (shot === 'map') {
@@ -97,10 +98,11 @@ export function stageShot(run, shot, ui) {
     c.discard = run.deck.slice(0, 7);
     c.energy = 3; c.kiln = 8; c.turn = 6;
     c.stance = 'fire'; c.stanceUsed = true;
+    c.contract = { kind: 'dmg', target: 36, progress: 17, signed: true, kept: false, broken: false, waived: false };
     c.player.shell = 12; c.player.temper = 2; c.player.cracked = 1;
     run.banner = '';
     run.bannerAt = 0;
-    run.floaters = [{ x: 1022, y: 192, text: '-34', color: '#ffd98a', at: ui.t - 300, big: true }];
+    run.floaters = [{ x: 1118, y: 288, text: '-34', color: '#ffd98a', at: ui.t - 300, big: true }];
     ui.selected = 3; ui.hoverEnemy = 0;
   }
   return run;

@@ -10,6 +10,8 @@
 
 **v3 — the ledger moon.** Mira now fights from a Ledger Stance: the Glaze page coats deeper (+1 Glaze, +2 Shell), the Fire page hits harder (+2 fire damage) but stokes the Kiln faster, and flipping the page (Q, once per turn) is the decision every turn turns on — coat now or set now, never both at full strength. The kiln-city went dark indigo under one enormous ruled ledger page hung over the rooftops, golems and the First Kiln loom half again as large with gold rim light and a toothed fire-maw, and every foe carries a single name-and-intent header pill instead of a stacked tower of banners.
 
+**v4 — the open ledger.** Every turn the ledger offers one priced Kiln Contract — deal N damage, apply N Glaze, or play N cards before the turn ends. Signing (click the contract page, or press C) is optional and progress only counts while signed: keep it and the ledger pays draw 1, +6 Shell and 8 shards on the spot; break it and the ledger collects 5 HP when the turn ends; leave it unsigned and it costs nothing. The contract page, its progress bar and both prices are drawn over the street, and the targeting ribbon says when a play keeps the contract. The frame was decluttered around it — quieter backdrop, a slim Kiln Meter clear of the intent pills, a hand that no longer overlaps its own text.
+
 ## Run it
 
 ```sh
